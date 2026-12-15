@@ -1,5 +1,8 @@
-target/
+node_modules/
+dist/
 .env
-.sqlx/
+data/
+*.sqlite
+*.sqlite-journal
 .venv/
 .git
