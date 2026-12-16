@@ -1,0 +1,201 @@
+# How To Use ThorQ
+
+This document tells you how to install ThorQ, start it, and use it. This document uses Simplified Technical English (ASD-STE100).
+
+## What Is ThorQ
+
+ThorQ is a job queue and worker system. You create a queue. You add jobs to the queue. ThorQ runs each job at the time you set. ThorQ can run three kinds of job: an API call, a Python function, or a Node.js function.
+
+## Before You Start
+
+Make sure you have these items:
+
+- Node.js, version 20 or newer.
+- A PostgreSQL database. You can skip this item if you use SQLite instead.
+- A tool that can send HTTP requests, for example `curl`.
+
+## Step 1: Install ThorQ
+
+1. Open a terminal.
+2. Go to the ThorQ project folder.
+3. Run this command: `npm install`.
+
+## Step 2: Set The Configuration
+
+1. Copy the file `.env.example` to a new file. Name the new file `.env`.
+2. Open `.env` in a text editor.
+3. Set `PORT` to the port number you want. The default value is `3000`.
+4. Set `DB_DRIVER` to `postgres` or `sqlite`. See the note below.
+5. Set `NODE_ENV` to `development` or `production`.
+6. Save the file.
+
+**NOTE:** If you set `DB_DRIVER` to `postgres`, set `DATABASE_URL` to your PostgreSQL connection string. The database in the URL must exist. ThorQ creates the tables for you.
+
+**NOTE:** If you set `DB_DRIVER` to `sqlite`, set `SQLITE_PATH` to a file path, for example `./data/thorq.sqlite`. ThorQ creates this file for you. You do not need a separate database server.
+
+## Step 3: Start The Server
+
+1. To start the server with auto-reload, run: `npm run dev`.
+2. To start the server for production use, run these two commands in order:
+   1. `npm run build`
+   2. `npm start`
+3. To make sure the server is ready, send a GET request to `/health`:
+
+   ```
+   curl http://localhost:3000/health
+   ```
+
+4. The server sends back this response:
+
+   ```json
+   { "status": "ok" }
+   ```
+
+## Step 4: Create A Queue
+
+A queue is a named group for jobs. You must create a queue before you create a job.
+
+1. Send a POST request to `/create-queue`.
+2. Add a `name` field in the request body. This field is required.
+3. Add a `concurrency` field if you want to limit how many jobs in this queue run at the same time. This field is not required. The default value is `10`.
+4. Add a `rate_per_sec` field if you want to limit the rate of this queue. This field is not required. The default value is `100`.
+
+Example:
+
+```
+curl -X POST http://localhost:3000/create-queue \
+    -H "Content-Type: application/json" \
+    -d '{
+        "name": "my-queue",
+        "concurrency": 10,
+        "rate_per_sec": 100
+    }'
+```
+
+The server sends back the new queue ID:
+
+```json
+{ "queue_id": 1 }
+```
+
+**NOTE:** Write down the `queue_id` value. You need it in the next step.
+
+## Step 5: Create A Job
+
+Send a POST request to `/create-job` to add a job to a queue. Every job needs these fields:
+
+- `queue_id`: the ID of the queue you made in Step 4.
+- `job_type`: one of `api_call`, `py_fn_call`, or `js_fn_call`.
+- `payload`: the data the job needs. The shape of this field depends on `job_type`.
+- `run_at`: the date and time to run the job, in UTC, for example `2026-01-01T00:00:00Z`.
+
+A job can also take these fields. None of them are required.
+
+- `priority`: a number. A higher number runs first. The default value is `0`.
+- `max_attempts`: the most times ThorQ retries the job. The default value is `25`.
+- `timeout_sec`: the job timeout, in seconds. The default value is `300`.
+- `idempotency_key`: a unique string for this job. Use this field to stop duplicate jobs. See the note below.
+- `tenant_id`: a string that identifies the owner of the job.
+
+**NOTE:** Each `idempotency_key` value must be unique across all jobs. If you send a key that ThorQ already has, ThorQ sends back an error and does not create the job.
+
+### Job Type: `api_call`
+
+This job type sends an HTTP request to a URL. Set `payload` to an object with these fields:
+
+- `url`: the address to call.
+- `method`: `GET` or `POST`. The default value is `GET`.
+- `body`: the request body. Set this field only when `method` is `POST`.
+
+Example:
+
+```
+curl -X POST http://localhost:3000/create-job \
+    -H "Content-Type: application/json" \
+    -d '{
+        "queue_id": 1,
+        "job_type": "api_call",
+        "payload": { "url": "https://example.com", "method": "GET" },
+        "run_at": "2026-01-01T00:00:00Z"
+    }'
+```
+
+### Job Type: `py_fn_call`
+
+This job type runs a Python 3 script. Set `payload` to a string of Python code.
+
+**CAUTION:** ThorQ runs this code on the host machine with no sandbox. Untrusted code can damage data or the host system. Send code only from a source you trust.
+
+Example:
+
+```
+curl -X POST http://localhost:3000/create-job \
+    -H "Content-Type: application/json" \
+    -d '{
+        "queue_id": 1,
+        "job_type": "py_fn_call",
+        "payload": "print(1 + 1)",
+        "run_at": "2026-01-01T00:00:00Z"
+    }'
+```
+
+### Job Type: `js_fn_call`
+
+This job type runs a Node.js script. Set `payload` to a string of JavaScript code.
+
+**CAUTION:** ThorQ runs this code on the host machine with no sandbox. Untrusted code can damage data or the host system. Send code only from a source you trust.
+
+Example:
+
+```
+curl -X POST http://localhost:3000/create-job \
+    -H "Content-Type: application/json" \
+    -d '{
+        "queue_id": 1,
+        "job_type": "js_fn_call",
+        "payload": "console.log(1 + 1)",
+        "run_at": "2026-01-01T00:00:00Z"
+    }'
+```
+
+## Step 6: Check A Job's Status
+
+The ThorQ API does not yet have an endpoint to read a job back. To check a job's status now, query the database directly.
+
+A job has one of these four status values:
+
+- `pending`: the job is in the queue. ThorQ has not started it.
+- `executing`: a worker picked up the job and is running it now.
+- `executed`: the job ran, and it did not report an error.
+- `failed`: the job ran, and it reported an error. Read the `last_error` field for the reason.
+
+If `DB_DRIVER` is `postgres`, run this command:
+
+```
+psql "$DATABASE_URL" -c "SELECT id, job_type, status, last_error FROM jobs WHERE id = 1;"
+```
+
+If `DB_DRIVER` is `sqlite`, run this command:
+
+```
+sqlite3 ./data/thorq.sqlite "SELECT id, job_type, status, last_error FROM jobs WHERE id = 1;"
+```
+
+## Step 7: Send Many Jobs At Once (Optional)
+
+ThorQ comes with a script that sends many test jobs to the API. Use it to load-test your setup.
+
+1. Install the script's dependency: `pip install requests`.
+2. Run the script: `python scripts/job_ingestor.py`.
+3. The script sends 1000 `api_call` jobs and 1000 function-call jobs to queue ID `1`.
+
+## Common Errors
+
+| HTTP status | Meaning | What to do |
+|---|---|---|
+| `400` | The request body failed validation. | Read the `error` field. Fix the named field and send the request again. |
+| `404` | The route does not exist. | Check the URL path and the HTTP method. |
+| `429` | You sent too many requests. ThorQ returns this status only when `RATE_LIMIT_ENABLED` is `true`. | Wait, then send the request again. |
+| `500` | ThorQ failed to complete the request. | Read the `error` field. Check the server log for more detail. |
+
+**NOTE:** Rate limiting is off by default. To turn it on, set `RATE_LIMIT_ENABLED` to `true` in `.env` and restart the server.
