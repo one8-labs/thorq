@@ -1,6 +1,9 @@
-# How To Use ThorQ
+---
+title: Using ThorQ
+description: A step-by-step guide to install ThorQ, start it, create queues and jobs, and check job status.
+---
 
-This document tells you how to install ThorQ, start it, and use it. This document uses Simplified Technical English (ASD-STE100).
+This guide tells you how to install ThorQ, start it, and use it.
 
 ## What Is ThorQ
 
@@ -29,27 +32,31 @@ Make sure you have these items:
 5. Set `NODE_ENV` to `development` or `production`.
 6. Save the file.
 
-**NOTE:** If you set `DB_DRIVER` to `postgres`, set `DATABASE_URL` to your PostgreSQL connection string. The database in the URL must exist. ThorQ creates the tables for you.
+:::note
+If you set `DB_DRIVER` to `postgres`, set `DATABASE_URL` to your PostgreSQL connection string. The database in the URL must exist. ThorQ creates the tables for you.
+:::
 
-**NOTE:** If you set `DB_DRIVER` to `sqlite`, set `SQLITE_PATH` to a file path, for example `./data/thorq.sqlite`. ThorQ creates this file for you. You do not need a separate database server.
+:::note
+If you set `DB_DRIVER` to `sqlite`, set `SQLITE_PATH` to a file path, for example `./data/thorq.sqlite`. ThorQ creates this file for you. You do not need a separate database server.
+:::
 
 ## Step 3: Start The Server
 
 1. To start the server with auto-reload, run: `npm run dev`.
 2. To start the server for production use, run these two commands in order:
-   1. `npm run build`
-   2. `npm start`
+    1. `npm run build`
+    2. `npm start`
 3. To make sure the server is ready, send a GET request to `/health`:
 
-   ```
-   curl http://localhost:3000/health
-   ```
+    ```bash
+    curl http://localhost:3000/health
+    ```
 
 4. The server sends back this response:
 
-   ```json
-   { "status": "ok" }
-   ```
+    ```json
+    { "status": "ok" }
+    ```
 
 ## Step 4: Create A Queue
 
@@ -62,7 +69,7 @@ A queue is a named group for jobs. You must create a queue before you create a j
 
 Example:
 
-```
+```bash
 curl -X POST http://localhost:3000/create-queue \
     -H "Content-Type: application/json" \
     -d '{
@@ -78,7 +85,9 @@ The server sends back the new queue ID:
 { "queue_id": 1 }
 ```
 
-**NOTE:** Write down the `queue_id` value. You need it in the next step.
+:::note
+Write down the `queue_id` value. You need it in the next step.
+:::
 
 ## Step 5: Create A Job
 
@@ -97,7 +106,9 @@ A job can also take these fields. None of them are required.
 - `idempotency_key`: a unique string for this job. Use this field to stop duplicate jobs. See the note below.
 - `tenant_id`: a string that identifies the owner of the job.
 
-**NOTE:** Each `idempotency_key` value must be unique across all jobs. If you send a key that ThorQ already has, ThorQ sends back an error and does not create the job.
+:::note
+Each `idempotency_key` value must be unique across all jobs. If you send a key that ThorQ already has, ThorQ sends back an error and does not create the job.
+:::
 
 ### Job Type: `api_call`
 
@@ -109,7 +120,7 @@ This job type sends an HTTP request to a URL. Set `payload` to an object with th
 
 Example:
 
-```
+```bash
 curl -X POST http://localhost:3000/create-job \
     -H "Content-Type: application/json" \
     -d '{
@@ -124,11 +135,13 @@ curl -X POST http://localhost:3000/create-job \
 
 This job type runs a Python 3 script. Set `payload` to a string of Python code.
 
-**CAUTION:** ThorQ runs this code on the host machine with no sandbox. Untrusted code can damage data or the host system. Send code only from a source you trust.
+:::caution
+ThorQ runs this code on the host machine with no sandbox. Untrusted code can damage data or the host system. Send code only from a source you trust.
+:::
 
 Example:
 
-```
+```bash
 curl -X POST http://localhost:3000/create-job \
     -H "Content-Type: application/json" \
     -d '{
@@ -143,11 +156,13 @@ curl -X POST http://localhost:3000/create-job \
 
 This job type runs a Node.js script. Set `payload` to a string of JavaScript code.
 
-**CAUTION:** ThorQ runs this code on the host machine with no sandbox. Untrusted code can damage data or the host system. Send code only from a source you trust.
+:::caution
+ThorQ runs this code on the host machine with no sandbox. Untrusted code can damage data or the host system. Send code only from a source you trust.
+:::
 
 Example:
 
-```
+```bash
 curl -X POST http://localhost:3000/create-job \
     -H "Content-Type: application/json" \
     -d '{
@@ -171,13 +186,13 @@ A job has one of these four status values:
 
 If `DB_DRIVER` is `postgres`, run this command:
 
-```
+```bash
 psql "$DATABASE_URL" -c "SELECT id, job_type, status, last_error FROM jobs WHERE id = 1;"
 ```
 
 If `DB_DRIVER` is `sqlite`, run this command:
 
-```
+```bash
 sqlite3 ./data/thorq.sqlite "SELECT id, job_type, status, last_error FROM jobs WHERE id = 1;"
 ```
 
@@ -198,4 +213,6 @@ ThorQ comes with a script that sends many test jobs to the API. Use it to load-t
 | `429` | You sent too many requests. ThorQ returns this status only when `RATE_LIMIT_ENABLED` is `true`. | Wait, then send the request again. |
 | `500` | ThorQ failed to complete the request. | Read the `error` field. Check the server log for more detail. |
 
-**NOTE:** Rate limiting is off by default. To turn it on, set `RATE_LIMIT_ENABLED` to `true` in `.env` and restart the server.
+:::note
+Rate limiting is off by default. To turn it on, set `RATE_LIMIT_ENABLED` to `true` in `.env` and restart the server.
+:::
