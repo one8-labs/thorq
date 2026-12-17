@@ -1,7 +1,7 @@
 {
     "name": "thorq",
     "version": "1.0.0",
-    "description": "High performance job queue and worker system",
+    "description": "A distributed queue and worker engine",
     "license": "MIT",
     "type": "commonjs",
     "main": "dist/server.js",

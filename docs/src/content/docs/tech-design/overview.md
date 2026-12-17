@@ -28,14 +28,14 @@ ThorQ is an infrastructure product, not a background-job library. These are the 
 | Capability | How ThorQ delivers it | Status | Design |
 |---|---|---|---|
 | Concurrent job execution | `SKIP LOCKED` claim plus a per-worker concurrency cap | Built | [The claim](#component-deep-dive-the-delivery-guarantee) |
-| Multiple worker processes and machines | Stateless workers that all claim from one PostgreSQL | Designed | [Distributed Engine](/architecture/distributed-engine/) |
+| Multiple worker processes and machines | Stateless workers that all claim from one PostgreSQL | Designed | Distributed Engine |
 | Reliable job delivery | A lease on each claimed job, reclaimed if the worker dies | Designed | [Worker Management](/tech-design/worker-management/) |
-| Automatic retries with backoff | A failed job returns to `pending` with a later `run_at` | Designed | [Distributed Engine](/architecture/distributed-engine/) |
+| Automatic retries with backoff | A failed job returns to `pending` with a later `run_at` | Designed | Distributed Engine |
 | Idempotent job processing | A unique idempotency key per job | Partial | [Job Management](/tech-design/job-management/) |
 | Job scheduling and delayed execution | A `run_at` time on each job, claimed when due | Built | [The claim](#component-deep-dive-the-delivery-guarantee) |
-| Dead-letter queues | A `dead` state for a job that uses all its attempts | Designed | [Distributed Engine](/architecture/distributed-engine/) |
+| Dead-letter queues | A `dead` state for a job that uses all its attempts | Designed | Distributed Engine |
 | Worker health monitoring | A worker registry with heartbeats | Designed | [Worker Management](/tech-design/worker-management/) |
-| Horizontal scaling | Add worker machines. The claim keeps them safe | Designed | [Distributed Engine](/architecture/distributed-engine/) |
+| Horizontal scaling | Add worker machines. The claim keeps them safe | Designed | Distributed Engine |
 | Observability and operational controls | Structured logs now. Metrics and queue controls next | Partial | [Queue Management](/tech-design/queue-management/) |
 
 ## Requirements
@@ -67,7 +67,7 @@ ThorQ scales out, not up. Its numbers show where the limit sits.
 
 - **The claim is the shared bottleneck.** Every worker runs the claim query every second. The query reads the `jobs` table by `(status, run_at)`.
 
-  **Takeaway:** at large scale, this one index and this one query decide throughput. The [Distributed Engine](/architecture/distributed-engine/) roadmap partitions the poll across workers when this limit is reached, so no new broker is needed first.
+  **Takeaway:** at large scale, this one index and this one query decide throughput. The Distributed Engine roadmap partitions the poll across workers when this limit is reached, so no new broker is needed first.
 
 - **Storage is not the limit.** A job row is a few hundred bytes plus its payload. A million jobs is low hundreds of megabytes.
 
@@ -137,7 +137,7 @@ A claim alone is not reliable. A worker can crash while a job is `executing`, an
 
 ### Link three — retries and the dead-letter queue handle a job that fails
 
-A job that fails returns to `pending` with a later `run_at`. The delay grows with each attempt, which is exponential backoff. A job that uses all its attempts moves to `dead`. The dead-letter queue is the set of `dead` jobs, kept for an operator to inspect and retry. See the [Distributed Engine](/architecture/distributed-engine/) roadmap, Phase 3.
+A job that fails returns to `pending` with a later `run_at`. The delay grows with each attempt, which is exponential backoff. A job that uses all its attempts moves to `dead`. The dead-letter queue is the set of `dead` jobs, kept for an operator to inspect and retry. See the Distributed Engine roadmap, Phase 3.
 
 ### Link four — idempotency makes a repeat safe
 
@@ -164,8 +164,8 @@ The product vision above is the target. The current system is the first slice of
 - **Built today:** the `SKIP LOCKED` claim, per-worker concurrency, and delayed execution by `run_at`.
 - **Designed next, in order:** split the API and worker processes, then leases and a reaper, then retries and the dead-letter queue, then per-queue concurrency and rate, then the worker registry and read APIs.
 
-The [Distributed Engine Roadmap](/architecture/distributed-engine/) holds the full phase plan. The reliability links of the guarantee — the lease, the retry, and the dead-letter queue — are the next work, because they are what turn a working scheduler into a reliable engine.
+The Distributed Engine Roadmap holds the full phase plan. The reliability links of the guarantee — the lease, the retry, and the dead-letter queue — are the next work, because they are what turn a working scheduler into a reliable engine.
 
 ## Summary
 
-ThorQ is a distributed job processing engine with one guarantee at its center: run every job to completion exactly once in effect, across many machines, through crashes and retries. The guarantee is a chain. The claim delivers a job to one worker. The lease recovers a job from a dead worker. The retry and the dead-letter queue handle a job that fails. The idempotency key makes a repeat run cause no repeat effect. PostgreSQL holds the whole chain in one shared store, so a worker can crash with no data loss and an operator can scale out with no coordination. Read the [Distributed Engine Roadmap](/architecture/distributed-engine/) for the plan that builds the rest of the chain.
+ThorQ is a distributed job processing engine with one guarantee at its center: run every job to completion exactly once in effect, across many machines, through crashes and retries. The guarantee is a chain. The claim delivers a job to one worker. The lease recovers a job from a dead worker. The retry and the dead-letter queue handle a job that fails. The idempotency key makes a repeat run cause no repeat effect. PostgreSQL holds the whole chain in one shared store, so a worker can crash with no data loss and an operator can scale out with no coordination. Read the Distributed Engine Roadmap for the plan that builds the rest of the chain.

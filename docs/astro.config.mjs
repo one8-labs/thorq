@@ -1,17 +1,22 @@
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
 
+// The site is served under /thorq on GitHub Pages, but at the root in local dev.
+// The deploy workflow sets GITHUB_PAGES=true so only the published build gets the base.
+const isGithubPages = process.env.GITHUB_PAGES === "true";
+
 export default defineConfig({
-    site: "https://thorq.example.com",
+    site: "https://prajwalhn-18.github.io",
+    base: isGithubPages ? "/thorq" : "/",
     integrations: [
         starlight({
             title: "ThorQ",
-            description: "High performance job queue and worker system.",
+            description: "A distributed queue and worker engine.",
             social: [
                 {
                     icon: "github",
                     label: "GitHub",
-                    href: "https://github.com/your-org/thorq",
+                    href: "https://github.com/prajwalhn-18/thorq",
                 },
             ],
             sidebar: [
@@ -38,6 +43,9 @@ export default defineConfig({
                     items: [
                         { label: "Overview", slug: "tech-design/overview" },
                         { label: "Job Distribution", slug: "tech-design/job-distribution" },
+                        { label: "Job Types & Routing", slug: "tech-design/job-types" },
+                        { label: "Concurrency Control", slug: "tech-design/concurrency-control" },
+                        { label: "Retry Engine", slug: "tech-design/retry-engine" },
                         {
                             label: "Job Management",
                             items: [
@@ -96,12 +104,10 @@ export default defineConfig({
                     ],
                 },
                 {
-                    label: "Architecture",
-                    items: [
-                        { label: "Design", slug: "architecture/design" },
-                        { label: "Distributed Engine Roadmap", slug: "architecture/distributed-engine" },
-                    ],
-                },
+                    // New notes appear here automatically — just add a file in notes/.
+                    label: "Notes",
+                    items: [{ autogenerate: { directory: "notes" } }],
+                }
             ],
         }),
     ],

@@ -23,7 +23,7 @@ ThorQ stores every queue as one row in the `queues` table. The columns below hol
 | `priority` | INT | The run order against other queues. A higher number runs first. |
 
 :::note
-The worker stores `concurrency` and `rate_per_sec` today, but it does not enforce them yet. The claim starts to read them in [Distributed Engine](/architecture/distributed-engine/), Phase 4.
+The worker stores `concurrency` and `rate_per_sec` today, but it does not enforce them yet. The claim starts to read them in Distributed Engine, Phase 4.
 :::
 
 Read next: **[Architecture](/tech-design/queue-management/architecture/)**.

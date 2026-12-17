@@ -7,7 +7,7 @@ This guide tells you how to install ThorQ, start it, and use it.
 
 ## What Is ThorQ
 
-ThorQ is a job queue and worker system. You create a queue. You add jobs to the queue. ThorQ runs each job at the time you set. ThorQ can run three kinds of job: an API call, a Python function, or a Node.js function.
+ThorQ is a distributed queue and worker engine. You create a queue. You add jobs to the queue. ThorQ runs each job at the time you set. ThorQ ships with three built-in job types: an API call, a Python script, and a Node.js script.
 
 ## Before You Start
 

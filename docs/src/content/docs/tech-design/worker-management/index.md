@@ -4,7 +4,7 @@ description: Register workers, track heartbeats, reclaim a dead worker's jobs, a
 ---
 
 :::caution
-This section is a design proposal. Today the worker runs with no registry, no heartbeat, and no reclaim. Worker Management is the plan for them. It builds on the [Distributed Engine Roadmap](/architecture/distributed-engine/), Phase 2 and Phase 5.
+This section is a design proposal. Today the worker runs with no registry, no heartbeat, and no reclaim. Worker Management is the plan for them. It builds on the Distributed Engine Roadmap, Phase 2 and Phase 5.
 :::
 
 Worker Management is the set of operations that track the worker processes. It registers them, reads their heartbeats, and manages their capacity. This section describes each operation and the one problem that makes the design hard. For the claim loop that each worker runs, read the [Tech Design overview](/tech-design/overview/).

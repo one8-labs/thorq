@@ -18,7 +18,7 @@ description: The design decisions behind Worker Management and what the design d
 - **No central scheduler.** The design does not assign a job to a named worker. Workers pull jobs with `SKIP LOCKED`.
 - **No autoscaling.** An operator manages capacity by starting and stopping worker processes. The system does not scale itself.
 - **Registry cleanup is a janitor task.** A separate task removes `stopped` and long-dead rows. It is not real-time.
-- **Needs the lease and the registry first.** Worker Management depends on [Distributed Engine Roadmap](/architecture/distributed-engine/) Phase 2 and Phase 5.
+- **Needs the lease and the registry first.** Worker Management depends on Distributed Engine Roadmap Phase 2 and Phase 5.
 
 ## Where this fits
 

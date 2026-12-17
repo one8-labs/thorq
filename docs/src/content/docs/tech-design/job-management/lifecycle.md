@@ -31,7 +31,7 @@ The rules of the state machine are strict:
 - `executed` and `canceled` are final. No operation moves a job out of these states.
 
 :::note
-The `failed` state, the `dead` state, and the automatic retry step come from the [Distributed Engine Roadmap](/architecture/distributed-engine/), Phase 3. Job Management adds the manual Retry on top of that work.
+The `failed` state, the `dead` state, and the automatic retry step come from the Distributed Engine Roadmap, Phase 3. Job Management adds the manual Retry on top of that work.
 :::
 
 Read next: **[Operations](/tech-design/job-management/operations/)**.

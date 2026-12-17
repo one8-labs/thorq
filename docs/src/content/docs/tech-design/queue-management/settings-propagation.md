@@ -22,7 +22,7 @@ Three queue settings now act on every claim:
 
 - **State.** The `q.state = 'active'` clause removes paused, draining, and archived queues. A pause is one write: `UPDATE queues SET state = 'paused'`. The next tick on every worker already skips that queue, because every worker re-reads `state` every tick. This meets NFR 1 and NFR 2 with no cache to go stale.
 - **Priority.** The `ORDER BY q.priority DESC` clause serves higher-priority queues first. An operator raises a queue's priority with one write. The next claim on every worker already uses the new order.
-- **Concurrency and rate.** The claim also caps claimed rows per queue by `q.concurrency`. This mechanism comes from the [Distributed Engine Roadmap](/architecture/distributed-engine/), Phase 4. Queue Management sets the numbers that Phase 4 enforces.
+- **Concurrency and rate.** The claim also caps claimed rows per queue by `q.concurrency`. This mechanism comes from the Distributed Engine Roadmap, Phase 4. Queue Management sets the numbers that Phase 4 enforces.
 
 ## Why not a per-worker cache
 

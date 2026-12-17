@@ -1,13 +1,15 @@
 # ThorQ
 
-High performance job queue and worker system.
+A distributed queue and worker engine.
 
-At present, you can create a queue and ingest the job into respective queue. The jobs are executed based on the timestamp provided. The timings for the jobs must be provided in the UTC format.
+You create a queue and add jobs to it. ThorQ runs each job across many workers, now or at a time you schedule. The timings must be in UTC.
 
-Below functionalities are supported based on the specified time:
+A job has a type. ThorQ ships with three built-in job types:
 
-- API calling
-- Function Calling (node & python)
+- API call
+- Function call (Node.js & Python)
+
+The type system is open by design. A worker pulls the job types it handles, so you can add your own job types and route them to the right workers.
 
 Built with Node.js, Express, and TypeORM. The database is configurable: run against PostgreSQL (default) or SQLite by switching one environment variable.
 

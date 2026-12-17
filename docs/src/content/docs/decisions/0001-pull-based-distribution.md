@@ -71,7 +71,7 @@ We scored each option against the drivers.
 
 Only Option A meets all three must-have drivers. Option B and Option C each break the first two: they add a part that can fail alone and that an operator must run. Option C also breaks the third driver, because two stores hold the job state and can disagree.
 
-Option A has real costs, but they are the costs of the pull model, not failures of it. A poll delay of about one second is fine for a scheduled job system. Empty polls are cheap. The claim load grows with the worker count, and the [Distributed Engine Roadmap](/architecture/distributed-engine/) partitions the poll when the fleet gets large.
+Option A has real costs, but they are the costs of the pull model, not failures of it. A poll delay of about one second is fine for a scheduled job system. Empty polls are cheap. The claim load grows with the worker count, and the Distributed Engine Roadmap partitions the poll when the fleet gets large.
 
 ## Decision
 
@@ -101,4 +101,4 @@ Each worker claims a batch sized to its free capacity. `SKIP LOCKED` gives each 
 - [Job Distribution](/tech-design/job-distribution/) — the claim query and the balance behavior.
 - [Tech Design overview](/tech-design/overview/) — the delivery guarantee this decision serves.
 - [Worker Management](/tech-design/worker-management/) — the lease that recovers a claimed job.
-- [Distributed Engine Roadmap](/architecture/distributed-engine/) — the plan to partition the poll at scale.
+- Distributed Engine Roadmap — the plan to partition the poll at scale.

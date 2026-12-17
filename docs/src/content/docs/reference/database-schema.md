@@ -97,5 +97,5 @@ CREATE TABLE job_attempts (
 ```
 
 :::note
-The `job_attempts` table is defined in the schema but is not yet written to by the worker. See the [Distributed Engine Roadmap](/architecture/distributed-engine/) for the retry and dead-letter work that will use it.
+The `job_attempts` table is defined in the schema but is not yet written to by the worker. See the Distributed Engine Roadmap for the retry and dead-letter work that will use it.
 :::

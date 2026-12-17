@@ -18,7 +18,7 @@ description: The design decisions behind Queue Management and what the design do
 - **No hard stop for a running job.** Pause and drain stop new jobs only. A cooperative stop of a running job is a non-goal for the first version.
 - **No weighted fair scheduling.** The first version serves queues by strict priority. Fair sharing across queues is a later addition.
 - **No per-tenant queue quotas.** The design does not limit how many queues a tenant can create.
-- **Concurrency and rate need Phase 4.** Queue Management stores the concurrency and rate numbers. The worker enforces them only after [Distributed Engine Roadmap](/architecture/distributed-engine/) Phase 4 lands.
+- **Concurrency and rate need Phase 4.** Queue Management stores the concurrency and rate numbers. The worker enforces them only after Distributed Engine Roadmap Phase 4 lands.
 
 ## Where this fits
 

@@ -94,7 +94,7 @@ Queue priority decides which queue a worker drains first. A busy high-priority q
 
 Every worker runs one claim query per tick. Ten workers make ten claim queries per second. Each query is an indexed read on `(status, run_at)` with a `LIMIT`.
 
-**Takeaway:** the claim load grows with the worker count, not with the job count. The `(status, run_at)` index is the one thing to keep healthy. The [Distributed Engine Roadmap](/architecture/distributed-engine/) partitions the poll across workers when this load gets large, so no broker is needed first.
+**Takeaway:** the claim load grows with the worker count, not with the job count. The `(status, run_at)` index is the one thing to keep healthy. The Distributed Engine Roadmap partitions the poll across workers when this load gets large, so no broker is needed first.
 
 ## Trade-Offs
 
