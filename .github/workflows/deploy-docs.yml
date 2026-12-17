@@ -35,7 +35,8 @@ jobs:
           GITHUB_PAGES: "true"
         with:
           path: docs
-          node-version: 20
+          # Astro 7 requires Node >=22.23.4.
+          node-version: 22
           package-manager: npm
 
   deploy:
