@@ -17,11 +17,16 @@ export interface WorkerHandle {
     stop: () => Promise<void>;
 }
 
+function freeCapacity(limit: ReturnType<typeof pLimit>, cap: number): number {
+    return Math.max(0, cap - limit.activeCount - limit.pendingCount);
+}
+
 async function fetchReadyJobs(
     dataSource: DataSource,
     now: Date,
     jobTypes: string[],
     workerId: string,
+    capacity: number,
 ): Promise<Job[]> {
     return dataSource.transaction(async (manager) => {
         const query = manager
@@ -30,7 +35,8 @@ async function fetchReadyJobs(
             .andWhere("job.runAt <= :now", { now })
             .andWhere("job.jobType IN (:...jobTypes)", { jobTypes })
             .orderBy("job.priority", "DESC")
-            .addOrderBy("job.runAt", "ASC");
+            .addOrderBy("job.runAt", "ASC")
+            .limit(capacity);
 
         if (config.dbDriver === "postgres") {
             query.setLock("pessimistic_write").setOnLocked("skip_locked");
@@ -58,8 +64,11 @@ async function tick(
     workerId: string,
     limit: ReturnType<typeof pLimit>,
 ): Promise<void> {
+    const capacity = freeCapacity(limit, MAX_CONCURRENT_JOBS);
+    if (capacity === 0) return;
+
     try {
-        const jobs = await fetchReadyJobs(dataSource, new Date(), jobTypes, workerId);
+        const jobs = await fetchReadyJobs(dataSource, new Date(), jobTypes, workerId, capacity);
         await Promise.allSettled(jobs.map((job) => limit(() => runJob(dataSource, registry, job, workerId))));
     } catch (err) {
         logger.error({ err }, "failed to fetch ready jobs");

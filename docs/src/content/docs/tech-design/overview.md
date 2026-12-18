@@ -35,7 +35,7 @@ ThorQ is an infrastructure product, not a background-job library. These are the 
 | Job scheduling and delayed execution | A `run_at` time on each job, claimed when due | Built | [The claim](#component-deep-dive-the-delivery-guarantee) |
 | Dead-letter queues | A `dead` state for a job that uses all its attempts | Designed | Distributed Engine |
 | Worker health monitoring | A worker registry with heartbeats | Partial | [Worker Management](/tech-design/worker-management/) |
-| Horizontal scaling | Add worker machines. The claim keeps them safe | Designed | Distributed Engine |
+| Horizontal scaling | Add worker machines. The claim keeps them safe and splits the load | Built | [Bounded-Batch Claim](/tech-design/bounded-batch-claim/) |
 | Observability and operational controls | Structured logs now. Metrics and queue controls next | Partial | [Queue Management](/tech-design/queue-management/) |
 
 ## Requirements

@@ -54,6 +54,7 @@ export default defineConfig({
                         { label: "Concurrency Control", slug: "tech-design/concurrency-control" },
                         { label: "Retry Engine", slug: "tech-design/retry-engine" },
                         { label: "Lease & Reaper", slug: "tech-design/lease-and-reaper" },
+                        { label: "Bounded-Batch Claim", slug: "tech-design/bounded-batch-claim" },
                         {
                             label: "Job Management",
                             items: [

@@ -58,8 +58,8 @@ Two clauses do the distribution:
 - **`SKIP LOCKED`** makes a second worker skip the rows the first worker locked. So two workers that claim at the same moment get disjoint batches. No job is claimed by two workers.
 - **`LIMIT :free_capacity`** makes a worker take only what it can run now. So one worker cannot grab the whole queue. It leaves the rest for its peers.
 
-:::caution
-The current build does not use `LIMIT`. The worker claims every due job in one query and marks all of them `executing`. It then throttles only the execution with `p-limit(100)`. So the first worker to poll takes the whole batch, and the other workers find nothing. Real distribution needs the bounded-batch claim above. This is the change that turns a single worker into a balanced fleet.
+:::note
+This is built. See [Bounded-Batch Claim](/tech-design/bounded-batch-claim/) for how the worker computes its free capacity and caps the claim at it.
 :::
 
 ## Why No Job Runs Twice
@@ -109,7 +109,6 @@ Every worker runs one claim query per tick. Ten workers make ten claim queries p
 
 - **No sticky routing.** The design cannot pin a job to a chosen worker. Jobs are symmetric, so a target worker has no meaning here.
 - **A poll delay.** A worker claims on its next tick, so a job can wait up to one poll interval, about one second.
-- **The unbounded claim today.** The current build claims all due jobs at once. The bounded-batch claim is the change that makes the fleet balance.
 - **Empty polls.** Many idle workers can poll a small batch and find nothing. `SKIP LOCKED` keeps this safe, but it is wasted work. The roadmap's poll partitioning reduces it.
 
 ## Summary

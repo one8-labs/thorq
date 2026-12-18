@@ -21,6 +21,7 @@ This page tracks the state of ThorQ. The top is the current snapshot. Below it i
 | Component structure | `core/{job,queue,workers}`, `http/`, `entrypoints/`. |
 | Worker registry + heartbeats | `worker_nodes` table, register on startup, heartbeat on its own timer, `stopped` on clean shutdown. `GET /workers` lists the fleet. |
 | Lease + reaper | Every claim stamps `locked_by` / `locked_at`. A reaper reclaims a job whose lease is expired and whose worker is dead. A fence on commit stops a double run. |
+| Bounded-batch claim | The claim caps itself at the worker's free capacity. A full worker claims nothing. Same-type workers now split a batch instead of one worker taking it all. |
 | Operations | Structured logging (pino), Helmet, optional rate limiter, DB connect-retry. |
 | Docs site | Astro Starlight site with a GitHub Pages deploy. |
 
@@ -30,21 +31,27 @@ One list, ordered by priority. The highest-priority item is first.
 
 | # | Feature | Why it matters |
 |---|---|---|
-| 1 | Bounded-batch claim (`LIMIT`) | The claim has no `LIMIT`, so the first worker to poll takes every due job. Two same-type workers do not split load yet. |
-| 2 | Retry + backoff + jitter | `attempts` / `max_attempts` are stored but never read. A failed job stays `failed`. |
-| 3 | Dead-letter queue | No `dead` state. A job that uses its attempts has nowhere to go. |
-| 4 | Read / cancel / retry job API | Only `health`, `create-queue`, and `create-job` exist. Job status is DB-query only. |
-| 5 | Queue state and priority | `state` (pause / resume / drain) and `priority` are not columns yet. |
-| 6 | Enforce queue `concurrency` / `rate_per_sec` | Stored on the queue, read by no worker. |
-| 7 | Coverage monitor | A job type with no live worker stalls `pending` with no error. |
-| 8 | Error classifier | A non-retryable error, such as a `400`, retries like any other. |
-| 9 | Recurring / cron schedules | Each job is one-shot. No repeat schedule. |
-| 10 | Metrics and admin dashboard | No metrics, no fleet or queue dashboard. |
-| 11 | PostgreSQL bloat control | No autovacuum tuning, partial index, or partitioning yet. |
+| 1 | Retry + backoff + jitter | `attempts` / `max_attempts` are stored but never read. A failed job stays `failed`. |
+| 2 | Dead-letter queue | No `dead` state. A job that uses its attempts has nowhere to go. |
+| 3 | Read / cancel / retry job API | Only `health`, `create-queue`, and `create-job` exist. Job status is DB-query only. |
+| 4 | Queue state and priority | `state` (pause / resume / drain) and `priority` are not columns yet. |
+| 5 | Enforce queue `concurrency` / `rate_per_sec` | Stored on the queue, read by no worker. |
+| 6 | Coverage monitor | A job type with no live worker stalls `pending` with no error. |
+| 7 | Error classifier | A non-retryable error, such as a `400`, retries like any other. |
+| 8 | Recurring / cron schedules | Each job is one-shot. No repeat schedule. |
+| 9 | Metrics and admin dashboard | No metrics, no fleet or queue dashboard. |
+| 10 | PostgreSQL bloat control | No autovacuum tuning, partial index, or partitioning yet. |
 
 ---
 
 ## Log
+
+### 2026-12-18 — Bounded-batch claim
+
+- Added a `LIMIT` to the claim query, set to the worker's free capacity: its concurrency cap minus jobs it already has active or queued (`p-limit`'s own `activeCount` and `pendingCount`).
+- A worker with no free capacity skips the claim query entirely for that tick.
+- Verified directly: 250 seeded jobs against a worker with a cap of 100 claimed exactly 100 on the first tick, left 150 `pending`, and drained in capacity-sized batches. Before this, all 250 would have been claimed in one query.
+- Caught and fixed a real pre-existing bug along the way: the `lockedAt` column (added for the lease) used an explicit `"datetime"` type, which PostgreSQL's driver rejects at the DDL level even though it accepts it for value conversion. This had been untested against PostgreSQL since the lease and reaper work, which was only verified on SQLite. Fixed by using the `Date` constructor as the type, which both drivers normalize correctly. Re-verified the lease and reaper on PostgreSQL after the fix, with no errors.
 
 ### 2026-12-18 — Lease and reaper
 

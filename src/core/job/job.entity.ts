@@ -54,6 +54,6 @@ export class Job {
     @Column({ type: "varchar", nullable: true })
     lockedBy!: string | null;
 
-    @Column({ type: "datetime", nullable: true })
+    @Column({ type: Date, nullable: true })
     lockedAt!: Date | null;
 }
