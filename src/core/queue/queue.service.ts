@@ -1,5 +1,5 @@
 import type { DataSource } from "typeorm";
-import { Queue } from "../../entities/queue.entity";
+import { Queue } from "./queue.entity";
 
 const DEFAULT_CONCURRENCY = 10;
 const DEFAULT_RATE_PER_SEC = 100;

@@ -3,8 +3,8 @@ title: Worker Management
 description: Register workers, track heartbeats, reclaim a dead worker's jobs, and manage capacity.
 ---
 
-:::caution
-This section is a design proposal. Today the worker runs with no registry, no heartbeat, and no reclaim. Worker Management is the plan for them. It builds on the Distributed Engine Roadmap, Phase 2 and Phase 5.
+:::note
+The worker registry, the heartbeat, the lease, and the reaper are all built. A worker registers itself in the `worker_nodes` table at startup, updates its heartbeat on its own timer, and sets its state to `stopped` on a clean shutdown. `GET /workers` lists the fleet. Every claimed job carries a lease, and a reaper reclaims a dead worker's leases. See [Lease & Reaper](/tech-design/lease-and-reaper/) for how.
 :::
 
 Worker Management is the set of operations that track the worker processes. It registers them, reads their heartbeats, and manages their capacity. This section describes each operation and the one problem that makes the design hard. For the claim loop that each worker runs, read the [Tech Design overview](/tech-design/overview/).

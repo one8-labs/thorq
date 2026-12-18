@@ -11,6 +11,8 @@ A job has a type. ThorQ ships with three built-in job types:
 
 The type system is open by design. A worker pulls the job types it handles, so you can add your own job types and route them to the right workers.
 
+The API and the worker run as separate processes. Start both with `npm start`, or scale them apart with `npm run start:api` and `npm run start:worker`.
+
 Built with Node.js, Express, and TypeORM. The database is configurable: run against PostgreSQL (default) or SQLite by switching one environment variable.
 
 ## Documentation

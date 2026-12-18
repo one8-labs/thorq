@@ -6,7 +6,7 @@ description: The PostgreSQL tables ThorQ uses — queues, jobs, and job_attempts
 ThorQ stores queues and jobs in three tables. When you start the server, ThorQ creates these tables automatically through TypeORM. This page documents the schema as originally defined in `docs/sql/thorq.sql`.
 
 :::note
-The running schema is managed by the TypeORM entities in `src/entities/`. Column names match the SQL below (snake_case), so an existing PostgreSQL database stays compatible.
+The running schema is managed by the TypeORM entities in `src/core/job/` and `src/core/queue/`. Column names match the SQL below (snake_case), so an existing PostgreSQL database stays compatible.
 :::
 
 ## `queues`

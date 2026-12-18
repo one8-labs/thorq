@@ -3,10 +3,10 @@ title: "Tech Design: Job Types & Routing"
 description: How to open ThorQ from three built-in job types to any job type, with workers that pull only the types they handle.
 ---
 
-Today ThorQ runs three job types: an API call, a Node.js script, and a Python script. This is focused. This page shows how to open ThorQ to any job type, so it becomes a general job queue. The change is small, because a worker can pull jobs by their `job_type`.
+ThorQ ships with three built-in job types: an API call, a Node.js script, and a Python script. It is not limited to them. A worker pulls jobs by their `job_type`, so you can add your own job types and send each type to the workers that handle it.
 
-:::caution
-This page is a design proposal. Today the `job_type` is a fixed set of three values, and the worker runs them from a hardcoded switch. Every worker runs every type. The handler registry and the type routing below are the plan.
+:::note
+The handler registry and the type routing on this page are built. A worker registers a handler for each type it runs, and it claims only those types. The coverage monitor and the per-type policies in [Known Gaps](#known-gaps-and-non-goals) are not built yet.
 :::
 
 ## The One Hard Problem
@@ -17,9 +17,9 @@ A symmetric worker runs any job, so every job always has a worker. Routing by ty
 
 Once a worker pulls by type, a job type can have no live worker. Its jobs then sit `pending` forever. This coverage problem is the cost of a flexible type system. If you read one section, read [The Coverage Problem](#the-coverage-problem).
 
-## Today: three types, one switch
+## Before: three types, one switch
 
-The job carries a `job_type`. The worker reads it and runs a fixed branch:
+Earlier the worker read the `job_type` and ran a fixed branch:
 
 ```ts
 switch (job.jobType) {
@@ -29,26 +29,26 @@ switch (job.jobType) {
 }
 ```
 
-Two things make this focused:
+Two things made this focused:
 
-- The `job_type` is a fixed set of three values, checked at the API edge.
-- The worker holds the three handlers in code. It cannot run a type it does not know.
+- The `job_type` was a fixed set of three values, checked at the API edge.
+- The worker held the three handlers in code. It could not run a type it did not know.
 
-The database column is already a free text column. So only the schema check and the switch limit the types. The change is close.
+The database column was already free text. So only the schema check and the switch limited the types.
 
-## The change: a handler registry
+## The handler registry
 
-Replace the switch with a registry. A handler is a function that runs one job type. The worker registers a handler for each type it can run.
+The switch is now a registry. A handler is a function that runs one job type. A worker registers a handler for each type it can run.
 
 ```ts
-const handlers = new Map<string, JobHandler>();
-handlers.set("api_call", runApiCall);     // built in
-handlers.set("py_fn_call", runPython);    // built in
-handlers.set("js_fn_call", runNode);      // built in
-handlers.set("send_email", runSendEmail); // your own type
+const registry = new HandlerRegistry();
+registry.register("api_call", runApiCall);     // built in
+registry.register("py_fn_call", runPython);    // built in
+registry.register("js_fn_call", runNode);      // built in
+registry.register("send_email", runSendEmail); // your own type
 ```
 
-The three built-in types become three registered handlers. A user adds a new type by registering one more handler. The worker runs the handler that matches a claimed job's `job_type`.
+The three built-in types are three registered handlers. You add a new type by registering one more handler. The worker runs the handler that matches a claimed job's `job_type`. A job type with no handler is not accepted into the worker's set, so the worker fails fast at startup if it is told to handle a type it has no handler for.
 
 ## Route the claim by job_type
 
@@ -66,12 +66,21 @@ LIMIT :free_capacity;
 
 The worker passes its registry keys as `handled_types`. So a worker claims only jobs it can run. The claim stays safe. `SKIP LOCKED` still gives each job to one worker. Routing only narrows which jobs a worker sees.
 
+:::note
+The `job_type` filter is built. The `LIMIT :free_capacity` clause is the separate bounded-batch work, which is not built yet. See [Job Distribution](/tech-design/job-distribution/).
+:::
+
 ## General and specialized workers
 
 The registry decides what a worker pulls. This gives two worker shapes from one design.
 
-- **A general worker** registers a handler for every type. It pulls any job. This is the symmetric worker ThorQ has today.
-- **A specialized worker** registers a handler for a few types. A worker with a GPU registers the `ml_inference` type. A cheap worker registers the `send_email` type. Each worker pulls only its own work.
+- **A general worker** registers a handler for every type. It pulls any job. This is the default worker, started with no `WORKER_JOB_TYPES`.
+- **A specialized worker** sets `WORKER_JOB_TYPES` to a subset of its types. A worker with a GPU handles `ml_inference`. A cheap worker handles `send_email`. Each worker pulls only its own work.
+
+```bash
+# a worker that handles only these two types
+WORKER_JOB_TYPES=api_call,send_email npm start
+```
 
 So an operator can send a heavy job type to strong machines and a light job type to cheap ones, with no change to the claim.
 
@@ -107,10 +116,10 @@ The partial `WHERE status = 'pending'` keeps the index small, as the [bloat note
 
 ## Known Gaps And Non-Goals
 
-- **Not built yet.** Today the `job_type` is a fixed set, and the worker uses a switch. The registry and the routing are the design.
-- **No coverage monitor yet.** The design needs a check that every job type in use has a live worker. This depends on the [worker registry](/tech-design/worker-management/).
+- **No coverage monitor yet.** A job type with no live worker stays `pending` with no error. The design needs a check that every job type in use has a live worker. This depends on the [worker registry](/tech-design/worker-management/), which is not built yet.
+- **Handlers are registered in code.** You add a custom handler by registering it in the server's startup code. There is no plugin or external handler loader yet.
 - **No per-type retry or rate policy yet.** A later change can set a backoff or a rate for each job type, not only for each queue.
 
 ## Summary
 
-ThorQ is focused today because the `job_type` is a fixed set and the worker runs it from a switch. The database already stores the type as free text, so the change is small. Replace the switch with a handler registry, and a user adds any job type by registering a handler. Add one `job_type` clause to the claim, and a worker pulls only the types it handles. This opens ThorQ from a three-type scheduler to a general job queue, with general or specialized workers. The one new risk is coverage: a job type with no worker stalls, so the design watches the worker registry for an uncovered type. Read [Job Distribution](/tech-design/job-distribution/) for the claim that this routing extends.
+ThorQ is no longer limited to three job types. The worker's switch is now a handler registry, so you add any job type by registering a handler. The claim carries one `job_type` clause, so a worker pulls only the types it handles. Set `WORKER_JOB_TYPES` to make a specialized worker, or leave it unset for a general worker. This makes ThorQ a general job queue, with general or specialized workers from one design. The one new risk is coverage: a job type with no worker stalls, so a later monitor will watch the worker registry for an uncovered type. Read [Job Distribution](/tech-design/job-distribution/) for the claim that this routing extends.

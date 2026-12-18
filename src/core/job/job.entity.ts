@@ -1,6 +1,6 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 
-export type JobType = "api_call" | "py_fn_call" | "js_fn_call";
+export type JobType = string;
 export type JobStatus = "pending" | "executing" | "executed" | "failed";
 
 @Entity({ name: "jobs" })
@@ -50,4 +50,10 @@ export class Job {
 
     @Column({ type: "varchar", nullable: true })
     tenantId!: string | null;
+
+    @Column({ type: "varchar", nullable: true })
+    lockedBy!: string | null;
+
+    @Column({ type: Date, nullable: true })
+    lockedAt!: Date | null;
 }

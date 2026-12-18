@@ -4,11 +4,15 @@
     "description": "A distributed queue and worker engine",
     "license": "MIT",
     "type": "commonjs",
-    "main": "dist/server.js",
+    "main": "dist/entrypoints/all.js",
     "scripts": {
-        "dev": "tsx watch src/server.ts",
+        "dev": "tsx watch src/entrypoints/all.ts",
+        "dev:api": "tsx watch src/entrypoints/api.ts",
+        "dev:worker": "tsx watch src/entrypoints/worker.ts",
         "build": "tsc -p tsconfig.json",
-        "start": "node dist/server.js",
+        "start": "node dist/entrypoints/all.js",
+        "start:api": "node dist/entrypoints/api.js",
+        "start:worker": "node dist/entrypoints/worker.js",
         "typecheck": "tsc -p tsconfig.json --noEmit",
         "format": "prettier --write \"src/**/*.ts\""
     },

@@ -22,6 +22,22 @@ Follow these steps to get ThorQ running locally.
 5. Run in dev mode (auto-reload): `npm run dev`
 6. Or build and run: `npm run build && npm start`
 
+## Run the API and the worker apart
+
+ThorQ runs as three entrypoints. The API and the worker are separate processes, so you can scale each one on its own.
+
+| Command | What it runs |
+|---|---|
+| `npm start` | The API and the worker in one process. |
+| `npm run start:api` | The API only. It accepts jobs but does not run them. |
+| `npm run start:worker` | The worker only. It runs jobs but serves no HTTP. |
+
+Each command has a `dev` form for auto-reload: `npm run dev`, `npm run dev:api`, and `npm run dev:worker`.
+
+:::note
+Run one `start:api` process and many `start:worker` processes to add job-running capacity without adding API capacity. On PostgreSQL the workers claim jobs safely from one database. See [Job Distribution](/tech-design/job-distribution/).
+:::
+
 ## Verify the server is running
 
 Send a request to the health endpoint:
