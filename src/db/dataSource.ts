@@ -4,11 +4,12 @@ import { dirname } from "node:path";
 import { DataSource } from "typeorm";
 import { SnakeNamingStrategy } from "typeorm-naming-strategies";
 import { config } from "../config/env";
-import { Job } from "../entities/job.entity";
-import { Queue } from "../entities/queue.entity";
+import { Job } from "../core/job/job.entity";
+import { Queue } from "../core/queue/queue.entity";
+import { WorkerNode } from "../core/workers/workerNode.entity";
 import { logger } from "../logger";
 
-const entities = [Queue, Job];
+const entities = [Queue, Job, WorkerNode];
 const logging = config.isProduction ? (["error"] as const) : (["error", "warn"] as const);
 
 function buildDataSource(): DataSource {

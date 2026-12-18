@@ -29,12 +29,12 @@ ThorQ is an infrastructure product, not a background-job library. These are the 
 |---|---|---|---|
 | Concurrent job execution | `SKIP LOCKED` claim plus a per-worker concurrency cap | Built | [The claim](#component-deep-dive-the-delivery-guarantee) |
 | Multiple worker processes and machines | Stateless workers that all claim from one PostgreSQL | Designed | Distributed Engine |
-| Reliable job delivery | A lease on each claimed job, reclaimed if the worker dies | Designed | [Worker Management](/tech-design/worker-management/) |
+| Reliable job delivery | A lease on each claimed job, reclaimed if the worker dies | Built | [Lease & Reaper](/tech-design/lease-and-reaper/) |
 | Automatic retries with backoff | A failed job returns to `pending` with a later `run_at` | Designed | Distributed Engine |
 | Idempotent job processing | A unique idempotency key per job | Partial | [Job Management](/tech-design/job-management/) |
 | Job scheduling and delayed execution | A `run_at` time on each job, claimed when due | Built | [The claim](#component-deep-dive-the-delivery-guarantee) |
 | Dead-letter queues | A `dead` state for a job that uses all its attempts | Designed | Distributed Engine |
-| Worker health monitoring | A worker registry with heartbeats | Designed | [Worker Management](/tech-design/worker-management/) |
+| Worker health monitoring | A worker registry with heartbeats | Partial | [Worker Management](/tech-design/worker-management/) |
 | Horizontal scaling | Add worker machines. The claim keeps them safe | Designed | Distributed Engine |
 | Observability and operational controls | Structured logs now. Metrics and queue controls next | Partial | [Queue Management](/tech-design/queue-management/) |
 

@@ -13,6 +13,17 @@ const EnvSchema = z.object({
         .enum(["true", "false"])
         .default("false")
         .transform((value) => value === "true"),
+    WORKER_JOB_TYPES: z
+        .string()
+        .optional()
+        .transform((value) =>
+            value
+                ? value
+                      .split(",")
+                      .map((jobType) => jobType.trim())
+                      .filter(Boolean)
+                : undefined,
+        ),
 });
 
 function loadConfig() {
@@ -33,6 +44,7 @@ function loadConfig() {
         databaseUrl: env.DATABASE_URL,
         sqlitePath: env.SQLITE_PATH,
         rateLimitEnabled: env.RATE_LIMIT_ENABLED,
+        workerJobTypes: env.WORKER_JOB_TYPES,
     };
 }
 
