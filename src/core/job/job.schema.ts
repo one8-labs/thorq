@@ -2,7 +2,7 @@ import { z } from "zod";
 
 export const CreateJobBody = z.object({
     queue_id: z.number().int().positive(),
-    job_type: z.enum(["api_call", "py_fn_call", "js_fn_call"]),
+    job_type: z.string().min(1),
     payload: z.unknown(),
     run_at: z.coerce.date(),
     priority: z.number().int().optional(),

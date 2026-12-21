@@ -28,8 +28,15 @@ export default defineConfig({
                     ],
                 },
                 {
+                    label: "Status",
+                    items: [{ label: "Build Log", slug: "build-log" }],
+                },
+                {
                     label: "Guides",
-                    items: [{ label: "Using ThorQ", slug: "guides/using-thorq" }],
+                    items: [
+                        { label: "Using ThorQ", slug: "guides/using-thorq" },
+                        { label: "Creating a Worker", slug: "guides/creating-a-worker" },
+                    ],
                 },
                 {
                     label: "Reference",
@@ -46,6 +53,8 @@ export default defineConfig({
                         { label: "Job Types & Routing", slug: "tech-design/job-types" },
                         { label: "Concurrency Control", slug: "tech-design/concurrency-control" },
                         { label: "Retry Engine", slug: "tech-design/retry-engine" },
+                        { label: "Lease & Reaper", slug: "tech-design/lease-and-reaper" },
+                        { label: "Bounded-Batch Claim", slug: "tech-design/bounded-batch-claim" },
                         {
                             label: "Job Management",
                             items: [

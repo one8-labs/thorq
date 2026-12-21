@@ -1,5 +1,5 @@
 import type { DataSource } from "typeorm";
-import { Job } from "../../entities/job.entity";
+import { Job } from "./job.entity";
 import type { CreateJobBody } from "./job.schema";
 
 const DEFAULT_PRIORITY = 0;

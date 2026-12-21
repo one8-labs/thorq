@@ -1,4 +1,4 @@
-import type { Job } from "../../entities/job.entity";
+import type { Job } from "./job.entity";
 
 export function toJobResponse(job: Job) {
     return {
