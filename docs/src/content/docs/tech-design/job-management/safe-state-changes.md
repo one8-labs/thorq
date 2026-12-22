@@ -17,7 +17,7 @@ WHERE id = :id AND status = 'pending';
 ```
 
 - If the update changes one row, the cancel won. The job was still `pending`.
-- If the update changes zero rows, the cancel lost. The worker already moved the job to `executing`. The service returns a conflict (HTTP `409`).
+- If the update changes zero rows, the service reads the job. If the job is already `canceled`, an earlier cancel won, and the service returns `200`. In any other state, the cancel lost. For example, the worker already moved the job to `executing`. The service returns a conflict (HTTP `409`).
 
 The worker's claim uses the same gate. It changes the job only when `status = 'pending'`. The database holds a row lock during each update. For this reason, only one of the two updates can win. The job either runs or is canceled. It cannot do both. This solves NFR 1.
 
@@ -37,9 +37,13 @@ WHERE id = :id AND status IN ('failed', 'dead');
 
 This method also makes the operations safe to repeat.
 
-A user can send Cancel two times. The second request finds the job already `canceled`. It changes zero rows and returns the same result.
+A user can send Cancel two times. The second request finds the job already `canceled`. It changes zero rows and returns the same result, `200`.
 
-A user can send Retry two times. The second request finds the job already `pending`. It changes zero rows and does not make a second run.
+A user can send Retry two times. The second request finds the job already `pending`. It changes zero rows and does not make a second run. It returns `409`, because `pending` is not a retryable state.
+
+## Tested against the worker
+
+A test created 200 jobs that were due at once, on PostgreSQL. It then sent a cancel for all 200 at the same time as the worker claimed them. 100 cancels won with `200`. Those jobs stayed `canceled` and never ran. The worker claimed the other 100 first, so those cancels got `409`, and those jobs ran. No job was both canceled and run.
 
 This solves NFR 2 and NFR 4.
 

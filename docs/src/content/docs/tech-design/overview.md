@@ -8,7 +8,7 @@ ThorQ is a distributed job processing engine. It accepts jobs, holds them with d
 This page is the architecture overview. It states the one guarantee the whole product is built around, maps the production capabilities to the parts that deliver them, and links to the detailed design of each part. Read it first, then follow the links.
 
 :::caution
-This document describes the target architecture. The system runs jobs today with a safe claim and delayed execution. The reliability parts — leases, retries, dead-letter queues, and worker health — are designed, not yet built. Each capability below shows its build status and links to its design.
+This document describes the target architecture. The system runs jobs today with a safe claim and delayed execution. Leases, retries with backoff, and the dead-letter queue are built. Other parts are designed, not yet built. Each capability below shows its build status and links to its design.
 :::
 
 ## The One Guarantee That Shapes Everything
@@ -30,10 +30,10 @@ ThorQ is an infrastructure product, not a background-job library. These are the 
 | Concurrent job execution | `SKIP LOCKED` claim plus a per-worker concurrency cap | Built | [The claim](#component-deep-dive-the-delivery-guarantee) |
 | Multiple worker processes and machines | Stateless workers that all claim from one PostgreSQL | Designed | Distributed Engine |
 | Reliable job delivery | A lease on each claimed job, reclaimed if the worker dies | Built | [Lease & Reaper](/tech-design/lease-and-reaper/) |
-| Automatic retries with backoff | A failed job returns to `pending` with a later `run_at` | Designed | Distributed Engine |
+| Automatic retries with backoff | A failed job returns to `pending` with a later `run_at` | Built | [Retry Engine](/tech-design/retry-engine/) |
 | Idempotent job processing | A unique idempotency key per job | Partial | [Job Management](/tech-design/job-management/) |
 | Job scheduling and delayed execution | A `run_at` time on each job, claimed when due | Built | [The claim](#component-deep-dive-the-delivery-guarantee) |
-| Dead-letter queues | A `dead` state for a job that uses all its attempts | Designed | Distributed Engine |
+| Dead-letter queues | A `dead` state for a job that uses all its attempts | Built | [Dead-letter queue](/notes/dead-letter-queue/) |
 | Worker health monitoring | A worker registry with heartbeats | Partial | [Worker Management](/tech-design/worker-management/) |
 | Horizontal scaling | Add worker machines. The claim keeps them safe and splits the load | Built | [Bounded-Batch Claim](/tech-design/bounded-batch-claim/) |
 | Observability and operational controls | Structured logs now. Metrics and queue controls next | Partial | [Queue Management](/tech-design/queue-management/) |
@@ -137,7 +137,7 @@ A claim alone is not reliable. A worker can crash while a job is `executing`, an
 
 ### Link three — retries and the dead-letter queue handle a job that fails
 
-A job that fails returns to `pending` with a later `run_at`. The delay grows with each attempt, which is exponential backoff. A job that uses all its attempts moves to `dead`. The dead-letter queue is the set of `dead` jobs, kept for an operator to inspect and retry. See the Distributed Engine roadmap, Phase 3.
+A job that fails returns to `pending` with a later `run_at`. The delay grows with each attempt, which is exponential backoff. Jitter makes the delay random, so many jobs that fail together do not retry together. A job that uses all its attempts moves to `dead`. The dead-letter queue is the set of `dead` jobs, kept for an operator to inspect and retry. See the [Retry Engine](/tech-design/retry-engine/).
 
 ### Link four — idempotency makes a repeat safe
 
@@ -161,10 +161,10 @@ Every contested write in ThorQ uses the same method: a conditional update that c
 
 The product vision above is the target. The current system is the first slice of it.
 
-- **Built today:** the `SKIP LOCKED` claim, per-worker concurrency, and delayed execution by `run_at`.
-- **Designed next, in order:** split the API and worker processes, then leases and a reaper, then retries and the dead-letter queue, then per-queue concurrency and rate, then the worker registry and read APIs.
+- **Built today:** the `SKIP LOCKED` claim, per-worker concurrency, delayed execution by `run_at`, separate API and worker processes, the worker registry, leases and a reaper, retries with a dead-letter queue, and the job read, cancel, and retry API.
+- **Designed next, in order:** queue state and priority, then per-queue concurrency and rate.
 
-The Distributed Engine Roadmap holds the full phase plan. The reliability links of the guarantee — the lease, the retry, and the dead-letter queue — are the next work, because they are what turn a working scheduler into a reliable engine.
+The [Build Log](/build-log/) holds the full list. The reliability links of the guarantee — the lease, the retry, and the dead-letter queue — are now built.
 
 ## Summary
 

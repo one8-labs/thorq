@@ -1,10 +1,14 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn, UpdateDateColumn } from "typeorm";
 
 export type JobType = string;
-export type JobStatus = "pending" | "executing" | "executed" | "failed";
+// "failed" is kept for rows written before retries existed. New failures go back
+// to "pending" with a backoff delay, or to "dead" after the last attempt.
+export const JOB_STATUSES = ["pending", "executing", "executed", "failed", "dead", "canceled"] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
 
 @Entity({ name: "jobs" })
 @Index(["status", "runAt"])
+@Index(["status", "queueId", "id"])
 export class Job {
     @PrimaryGeneratedColumn()
     id!: number;

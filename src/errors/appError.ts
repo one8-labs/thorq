@@ -23,6 +23,12 @@ export class ValidationError extends AppError {
     }
 }
 
+export class ConflictError extends AppError {
+    constructor(message: string) {
+        super("ConflictError", message, 409, true);
+    }
+}
+
 export class NotFoundError extends AppError {
     constructor(message: string) {
         super("NotFoundError", message, 404, true);

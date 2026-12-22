@@ -5,6 +5,12 @@ import { defineConfig } from "astro/config";
 // The deploy workflow sets GITHUB_PAGES=true so only the published build gets the base.
 const isGithubPages = process.env.GITHUB_PAGES === "true";
 
+// An API endpoint in the sidebar: a plain-language label, with the HTTP method
+// as a coloured tag on the right. The tag colours live in src/styles/api.css.
+function endpoint(method, label, slug) {
+    return { label, slug: `api/${slug}`, badge: { text: method, class: `api-method api-method--${method.toLowerCase()}` } };
+}
+
 export default defineConfig({
     site: "https://prajwalhn-18.github.io",
     base: isGithubPages ? "/thorq" : "/",
@@ -12,6 +18,7 @@ export default defineConfig({
         starlight({
             title: "ThorQ",
             description: "A distributed queue and worker engine.",
+            customCss: ["./src/styles/sidebar.css", "./src/styles/api.css"],
             social: [
                 {
                     icon: "github",
@@ -36,6 +43,36 @@ export default defineConfig({
                     items: [
                         { label: "Using ThorQ", slug: "guides/using-thorq" },
                         { label: "Creating a Worker", slug: "guides/creating-a-worker" },
+                        { label: "Using ThorQ Effectively", slug: "guides/using-thorq-effectively" },
+                    ],
+                },
+                {
+                    label: "API Reference",
+                    items: [
+                        { label: "Overview", slug: "api" },
+                        { label: "The Job Object", slug: "api/job-object" },
+                        {
+                            label: "Health",
+                            items: [endpoint("GET", "Check that the API is up", "health")],
+                        },
+                        {
+                            label: "Queues",
+                            items: [endpoint("POST", "Create a queue", "create-queue")],
+                        },
+                        {
+                            label: "Jobs",
+                            items: [
+                                endpoint("POST", "Create a job", "create-job"),
+                                endpoint("GET", "Get a job", "get-job"),
+                                endpoint("GET", "List jobs", "list-jobs"),
+                                endpoint("POST", "Cancel a pending job", "cancel-job"),
+                                endpoint("POST", "Retry a failed or dead job", "retry-job"),
+                            ],
+                        },
+                        {
+                            label: "Workers",
+                            items: [endpoint("GET", "List worker nodes", "list-workers")],
+                        },
                     ],
                 },
                 {

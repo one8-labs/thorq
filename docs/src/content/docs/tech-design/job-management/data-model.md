@@ -43,9 +43,9 @@ The `status` column holds one value at a time. It is the job's place in [the lif
 | `pending` | The job waits for a worker. | Built |
 | `executing` | A worker runs the job now. | Built |
 | `executed` | The job ended with no error. | Built |
-| `failed` | One run failed. The job can still retry. | Built |
-| `canceled` | A user canceled the job before it ran. | This design |
-| `dead` | The job used all its attempts. | Designed (Phase 3) |
+| `failed` | Legacy. Only rows from before automatic retries have it. A failed run now goes back to `pending`. | Legacy |
+| `canceled` | A user canceled the job before it ran. | Built |
+| `dead` | The job used all its attempts. | Built |
 
 :::note
 The Type column shows the canonical types from the [Database Schema](/reference/database-schema/). The current build uses portable types, so the same entities run on PostgreSQL and SQLite. It stores `payload` as text and times without a time zone. See the [Tech Design overview](/tech-design/overview/) trade-offs for why.

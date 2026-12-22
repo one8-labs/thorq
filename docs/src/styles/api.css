@@ -1,0 +1,70 @@
+/* HTTP method colours, shared by the sidebar tags and the endpoint header on each API page. */
+:root {
+    --api-get: #58b9ff;
+    --api-post: #4cd07d;
+    --api-put: #f5a524;
+    --api-patch: #c084fc;
+    --api-delete: #ff5c5c;
+}
+
+:root[data-theme="light"] {
+    --api-get: #0b6bcb;
+    --api-post: #1a7f37;
+    --api-put: #b25e00;
+    --api-patch: #8a3ffc;
+    --api-delete: #cf222e;
+}
+
+.api-method--get { --api-method-color: var(--api-get); }
+.api-method--post { --api-method-color: var(--api-post); }
+.api-method--put { --api-method-color: var(--api-put); }
+.api-method--patch { --api-method-color: var(--api-patch); }
+.api-method--delete,
+.api-method--del { --api-method-color: var(--api-delete); }
+
+/* Sidebar: the label wraps on the left, the method sits on the right as bold coloured text. */
+.sidebar-content a:has(> .api-method) {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.sidebar-content .sl-badge.api-method {
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    padding: 0.2em 0 0;
+    border: none;
+    background: transparent;
+    color: var(--api-method-color);
+    font-family: var(--sl-font-system-mono);
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+/* Endpoint header at the top of each API page: METHOD  /path */
+.api-endpoint {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0.9rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    background: var(--sl-color-gray-6);
+}
+
+.api-endpoint .api-method {
+    color: var(--api-method-color);
+    font-family: var(--sl-font-system-mono);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.sl-markdown-content .api-endpoint code {
+    padding: 0;
+    background: transparent;
+    font-size: var(--sl-text-base);
+    overflow-wrap: anywhere;
+}

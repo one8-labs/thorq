@@ -1,0 +1,373 @@
+openapi: 3.1.0
+info:
+  title: ThorQ API
+  version: 1.0.0
+  description: |
+    A distributed queue and worker engine. Create queues, add jobs, and read,
+    cancel, or retry them. All times are ISO 8601 in UTC.
+  license:
+    name: MIT
+    identifier: MIT
+servers:
+  - url: http://localhost:3000
+    description: Local API process (PORT defaults to 3000)
+# The API has no authentication. Do not expose it to an untrusted network.
+security: []
+tags:
+  - name: Health
+    description: Liveness of the API process.
+  - name: Queues
+    description: Queues that hold jobs.
+  - name: Jobs
+    description: Create, read, cancel, and retry jobs.
+  - name: Workers
+    description: Registered worker processes and their heartbeats.
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Check that the API is up
+      description: Liveness only. Does not test the database connection.
+      responses:
+        "200":
+          description: The API process can serve HTTP.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: ok }
+
+  /create-queue:
+    post:
+      tags: [Queues]
+      operationId: createQueue
+      summary: Create a queue
+      description: |
+        Rate limited (4 requests per 10 minutes per IP) when RATE_LIMIT_ENABLED=true.
+        `concurrency` and `rate_per_sec` are stored but not yet enforced by workers.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateQueueBody" }
+            example: { name: emails, concurrency: 10, rate_per_sec: 50 }
+      responses:
+        "200":
+          description: The queue was created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [queue_id]
+                properties:
+                  queue_id: { type: integer }
+              example: { queue_id: 1 }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500":
+          description: |
+            Server error. A duplicate `name` currently returns 500 with the raw
+            database error (known defect; should be 409).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { success: false, error: "SqliteError: UNIQUE constraint failed: queues.name" }
+
+  /create-job:
+    post:
+      tags: [Jobs]
+      operationId: createJob
+      summary: Create a job
+      description: |
+        Adds a job in `pending`. A worker that handles `job_type` runs it once `run_at` arrives.
+        A failed run is retried with exponential backoff and full jitter; after `max_attempts`
+        runs the job moves to `dead`. `queue_id` and `job_type` are not checked against
+        existing queues or registered handlers. Rate limited when RATE_LIMIT_ENABLED=true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CreateJobBody" }
+            example:
+              queue_id: 1
+              job_type: api_call
+              payload: { url: https://example.com/hook, method: POST, body: { user_id: 42 } }
+              run_at: "2030-01-01T00:00:00Z"
+              priority: 5
+              max_attempts: 3
+              idempotency_key: welcome-42
+              tenant_id: acme
+      responses:
+        "200":
+          description: The job was created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "500":
+          description: |
+            Server error. A duplicate `idempotency_key` currently returns 500 with the raw
+            database error (known defect; should be 409). The duplicate job is not created.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { success: false, error: "SqliteError: UNIQUE constraint failed: jobs.idempotency_key" }
+
+  /jobs:
+    get:
+      tags: [Jobs]
+      operationId: listJobs
+      summary: List jobs
+      description: A page of jobs, newest first (by id), paged with a cursor.
+      parameters:
+        - name: status
+          in: query
+          schema: { $ref: "#/components/schemas/JobStatus" }
+        - name: queue_id
+          in: query
+          schema: { type: integer, minimum: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: cursor
+          in: query
+          description: The `next_cursor` from the previous page.
+          schema: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: A page of jobs.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobs, next_cursor]
+                properties:
+                  jobs:
+                    type: array
+                    items: { $ref: "#/components/schemas/Job" }
+                  next_cursor:
+                    type: [integer, "null"]
+                    description: Pass as `cursor` for the next page. `null` on the last page.
+        "400": { $ref: "#/components/responses/ValidationError" }
+
+  /jobs/{id}:
+    get:
+      tags: [Jobs]
+      operationId: getJob
+      summary: Get a job
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: The job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/JobNotFound" }
+
+  /jobs/{id}/cancel:
+    post:
+      tags: [Jobs]
+      operationId: cancelJob
+      summary: Cancel a pending job
+      description: |
+        Compare-and-set `pending → canceled`. Repeating the request on a `canceled` job
+        returns 200 with no change. Any other state returns 409.
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: The job, now `canceled`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/JobNotFound" }
+        "409":
+          description: The job is not `pending`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { success: false, error: "job 2 is dead, only a pending job can be canceled" }
+
+  /jobs/{id}/retry:
+    post:
+      tags: [Jobs]
+      operationId: retryJob
+      summary: Retry a failed or dead job
+      description: |
+        Compare-and-set `failed|dead → pending`, with `attempts = 0`, `last_error = null`,
+        and `run_at = now`. The payload is unchanged. A repeat returns 409 and causes no second run.
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: The job, now `pending`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Job" }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "404": { $ref: "#/components/responses/JobNotFound" }
+        "409":
+          description: The job is not `failed` or `dead`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              example: { success: false, error: "job 2 is pending, only a failed or dead job can be retried" }
+
+  /workers:
+    get:
+      tags: [Workers]
+      operationId: listWorkers
+      summary: List worker nodes
+      description: Every registered worker, most recent heartbeat first. Not paged. Fields are camelCase.
+      responses:
+        "200":
+          description: The workers.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/WorkerNode" }
+
+components:
+  parameters:
+    JobId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+
+  responses:
+    ValidationError:
+      description: A field failed validation.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { success: false, error: "queue_id: Required, run_at: Invalid date" }
+    JobNotFound:
+      description: No job has this ID.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { success: false, error: "job 99 not found" }
+    RateLimited:
+      description: Too many requests. Only when RATE_LIMIT_ENABLED=true.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+          example: { success: false, error: "Too many requests. Please wait a bit and try again." }
+
+  schemas:
+    Error:
+      type: object
+      required: [success, error]
+      properties:
+        success: { type: boolean, const: false }
+        error: { type: string }
+
+    JobStatus:
+      type: string
+      enum: [pending, executing, executed, failed, dead, canceled]
+      description: "`failed` is legacy; new failures go back to `pending` or to `dead`."
+
+    CreateQueueBody:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1 }
+        concurrency: { type: integer, exclusiveMinimum: 0, default: 10 }
+        rate_per_sec: { type: number, exclusiveMinimum: 0, default: 100 }
+
+    CreateJobBody:
+      type: object
+      required: [queue_id, job_type, run_at]
+      properties:
+        queue_id: { type: integer, minimum: 1 }
+        job_type:
+          type: string
+          minLength: 1
+          description: Built-in types are api_call, py_fn_call, js_fn_call.
+        payload:
+          description: |
+            api_call: { url, method: GET|POST, body }. js_fn_call / py_fn_call: a string of code.
+        run_at: { type: string, format: date-time }
+        priority: { type: integer, default: 0 }
+        max_attempts: { type: integer, exclusiveMinimum: 0, default: 25 }
+        timeout_sec: { type: integer, exclusiveMinimum: 0, default: 300 }
+        idempotency_key: { type: string }
+        tenant_id: { type: string }
+
+    Job:
+      type: object
+      required:
+        - id
+        - queue_id
+        - job_type
+        - payload
+        - priority
+        - status
+        - run_at
+        - inserted_at
+        - updated_at
+        - attempts
+        - max_attempts
+        - last_error
+        - timeout_sec
+        - idempotency_key
+        - tenant_id
+        - locked_by
+        - locked_at
+      properties:
+        id: { type: integer }
+        queue_id: { type: integer }
+        job_type: { type: string }
+        payload: {}
+        priority: { type: integer }
+        status: { $ref: "#/components/schemas/JobStatus" }
+        run_at: { type: string, format: date-time }
+        inserted_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        attempts: { type: integer, description: Number of failed runs. }
+        max_attempts: { type: integer, description: Total runs before the job moves to dead. }
+        last_error: { type: [string, "null"] }
+        timeout_sec: { type: integer }
+        idempotency_key: { type: [string, "null"] }
+        tenant_id: { type: [string, "null"] }
+        locked_by: { type: [string, "null"], description: "Worker running the job, while executing." }
+        locked_at: { type: [string, "null"], format: date-time }
+      example:
+        id: 2
+        queue_id: 1
+        job_type: api_call
+        payload: { url: https://example.com/hook }
+        priority: 0
+        status: dead
+        run_at: "2026-12-21T07:10:03.187Z"
+        inserted_at: "2026-12-21T07:10:02.000Z"
+        updated_at: "2026-12-21T07:10:04.000Z"
+        attempts: 2
+        max_attempts: 2
+        last_error: fetch failed
+        timeout_sec: 300
+        idempotency_key: null
+        tenant_id: null
+        locked_by: null
+        locked_at: null
+
+    WorkerNode:
+      type: object
+      required: [id, hostname, state, capacity, startedAt, lastHeartbeatAt]
+      properties:
+        id: { type: string }
+        hostname: { type: string }
+        state: { type: string, enum: [active, stopped] }
+        capacity: { type: integer }
+        startedAt: { type: string, format: date-time }
+        lastHeartbeatAt: { type: string, format: date-time }

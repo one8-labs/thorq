@@ -1,0 +1,51 @@
+/* Sidebar selection: a quiet tinted surface with a thin accent bar,
+   in place of Starlight's solid accent fill. */
+:root {
+    --sidebar-active-bg: rgba(255, 255, 255, 0.06);
+    --sidebar-active-border: rgba(255, 255, 255, 0.08);
+    --sidebar-hover-bg: rgba(255, 255, 255, 0.035);
+    --sidebar-active-bar: var(--sl-color-accent-high);
+}
+
+:root[data-theme="light"] {
+    --sidebar-active-bg: rgba(15, 23, 42, 0.05);
+    --sidebar-active-border: rgba(15, 23, 42, 0.08);
+    --sidebar-hover-bg: rgba(15, 23, 42, 0.03);
+    --sidebar-active-bar: var(--sl-color-accent);
+}
+
+.sidebar-content a {
+    position: relative;
+    border-radius: 0.375rem;
+    transition:
+        background-color 120ms ease,
+        color 120ms ease;
+}
+
+.sidebar-content a:not([aria-current="page"]):hover {
+    background-color: var(--sidebar-hover-bg);
+}
+
+.sidebar-content a[aria-current="page"],
+.sidebar-content a[aria-current="page"]:hover,
+.sidebar-content a[aria-current="page"]:focus {
+    color: var(--sl-color-white);
+    background-color: var(--sidebar-active-bg);
+    box-shadow: inset 0 0 0 1px var(--sidebar-active-border);
+    font-weight: 600;
+}
+
+.sidebar-content a[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    inset-block: 0.45em;
+    inset-inline-start: 0;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--sidebar-active-bar);
+}
+
+/* The method tag keeps its own colour on the selected row. */
+.sidebar-content a[aria-current="page"] > .sl-badge.api-method {
+    color: var(--api-method-color);
+}

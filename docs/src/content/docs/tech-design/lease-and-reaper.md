@@ -104,7 +104,7 @@ await dataSource
     .execute();
 ```
 
-The reclaimed job returns to `pending`, so the next claim runs it again. The `attempts` count goes up, which the future retry work will read.
+The reclaimed job returns to `pending`, so the next claim runs it again. The reclaim counts as a failed attempt. The reaper uses the [Retry Engine](/tech-design/retry-engine/) policy for each job: it adds 1 to `attempts`, sets a backoff `run_at`, and moves the job to `dead` after its last attempt. Each job gets its own update, because each job gets its own random delay. The update also gates on the dead worker's `locked_by`.
 
 :::note
 Any worker can run the reaper. There is no leader to elect. Two reapers that run at the same time are safe. Each reclaim is one atomic update, so the database serializes it: the first reaper to update a row wins, and the second reaper's `WHERE status = 'executing'` no longer matches that row.
@@ -123,7 +123,7 @@ Any worker can run the reaper. There is no leader to elect. Two reapers that run
 ## What This Unblocks, And What Is Still Pending
 
 - **Safe multi-worker is now real.** Before this, a crashed worker silently lost its job forever. Now a dead worker's jobs return to the queue within one reaper interval.
-- **This pairs with retry.** The reaper adds 1 to `attempts`. The retry and backoff work, still pending, reads `attempts` to decide the next run and the eventual move to a dead-letter state.
+- **This pairs with retry.** The reaper uses the same retry policy as the worker. A job that crashes its worker each time backs off, then reaches `dead`. It does not cycle forever.
 - **Stale node rows still accumulate.** A dead worker's `worker_nodes` row stays, marked by its stale heartbeat. A later janitor task can remove old rows. The reaper does not need that cleanup to work correctly.
 - **The bounded-batch claim is still pending.** The reaper makes a crashed worker's job recoverable. It does not make two live workers of the same type split a batch. That is the separate `LIMIT` work.
 

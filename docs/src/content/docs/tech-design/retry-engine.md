@@ -5,10 +5,6 @@ description: How ThorQ retries a failed job with a backoff delay, and sends it t
 
 A job can fail. A downstream API can time out. A script can error. The retry engine runs a failed job again, later, with a growing delay. For a user-driven retry of a single job, read [Job Management](/tech-design/job-management/safe-state-changes/).
 
-:::caution
-This page is a design proposal. Today the worker sets a failed job to `failed` and stops. It does not count attempts, apply backoff, or retry. The retry engine is the plan for this work.
-:::
-
 ## The One Hard Problem
 
 A naive retry runs the job again at once. This is the wrong move. A failure often means the downstream is already in trouble. An immediate retry piles more load onto a service that is already failing.
@@ -23,7 +19,7 @@ ThorQ needs no separate retry queue. A retry is a reschedule.
 
 A failed job goes back to `pending`. The worker sets its `run_at` to a time in the future. The claim then picks the job up again when that time arrives. The same claim that runs a new job runs a retry. See [Job Distribution](/tech-design/job-distribution/).
 
-So the retry engine is not a new service. It is three fields on the job and one failure handler in the worker:
+So the retry engine is not a new service. It is three fields on the job and one retry policy, `src/core/job/retryPolicy.ts`, that the worker and the reaper both use:
 
 - `attempts` — the count of tries so far.
 - `max_attempts` — the limit before the job goes to the dead-letter queue.
@@ -31,9 +27,9 @@ So the retry engine is not a new service. It is three fields on the job and one 
 
 ## What Happens On A Failure
 
-The worker catches the error from a failed job. It then does one of two things.
+The worker catches the error from a failed job. It adds 1 to `attempts`. It then does one of two things.
 
-If the job has attempts left, the worker reschedules it:
+If `attempts` is still less than `max_attempts`, the worker reschedules the job:
 
 ```sql
 UPDATE jobs
@@ -46,7 +42,7 @@ SET status = 'pending',
 WHERE id = :id AND status = 'executing' AND locked_by = :worker_id;
 ```
 
-If the job has used its last attempt, the worker sends it to the dead-letter queue:
+If `attempts` reaches `max_attempts`, the worker sends the job to the dead-letter queue:
 
 ```sql
 UPDATE jobs
@@ -60,9 +56,25 @@ WHERE id = :id AND status = 'executing' AND locked_by = :worker_id;
 
 Both updates gate on `locked_by = :worker_id`. This is the same fencing rule that [Worker Management](/tech-design/worker-management/failure-detection/) uses. A worker that lost its lease does not reschedule a job another worker now owns.
 
+So `max_attempts` is the total number of runs. A job with `max_attempts = 4` runs four times, then goes to `dead`.
+
+:::note
+The worker calculates the backoff delay in TypeScript, not in SQL. It writes the result as a plain `run_at` value. The same code then runs on PostgreSQL and on SQLite, with no SQL date arithmetic.
+:::
+
+### A dead worker counts as a failed attempt
+
+A worker can crash while it runs a job. The [reaper](/tech-design/lease-and-reaper/) then reclaims the job. The reaper uses the same retry policy as the worker. It adds 1 to `attempts`, sets a backoff `run_at`, and moves the job to `dead` after the last attempt. It writes `worker <id> died while running the job` to `last_error`.
+
+This closes a loop. A job that crashes its worker each time does not cycle forever. It backs off, and it reaches `dead` after `max_attempts` runs, the same as a job that throws an error.
+
+### A job with no handler
+
+The claim takes only the job types that the worker has a handler for. So a worker does not usually get a job it cannot run. If it does, the worker treats it as a failure and retries it. A worker with the correct handler can start later and run the job.
+
 ## Backoff Strategies
 
-The `backoff_seconds` value comes from a strategy. You can choose the strategy and its base delay. The worker computes the delay from the strategy and the attempt count.
+The `backoff_seconds` value comes from a strategy. The table shows the three common strategies. ThorQ uses exponential with jitter, the last row. It is the only strategy that stops a retry storm.
 
 | Strategy | Delay for attempt n | Use when |
 |---|---|---|
@@ -70,7 +82,16 @@ The `backoff_seconds` value comes from a strategy. You can choose the strategy a
 | Exponential | `min(base × 2ⁿ, cap)` | a transient fault that may need a growing time to clear |
 | Exponential with jitter | `random(0, min(base × 2ⁿ, cap))` | many jobs fail at once and must not retry together |
 
-Exponential backoff grows the delay fast. With a base of one second, attempt 1 waits two seconds, attempt 5 waits about half a minute, and attempt 10 hits the cap. So a failing job backs off to minutes in a few tries. The downstream sees a retry rate that falls, not a constant load.
+Exponential backoff grows the delay fast. With a base of one second, the ceiling for attempt 1 is two seconds, for attempt 5 about half a minute, and attempt 12 hits the one-hour cap. So a failing job backs off to minutes in a few tries. The downstream sees a retry rate that falls, not a constant load.
+
+### Configuration
+
+Two environment variables set the backoff for all jobs:
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `RETRY_BASE_SEC` | `1` | The `base` value, in seconds. |
+| `RETRY_CAP_SEC` | `3600` | The `cap` value, in seconds. No retry waits longer than this. |
 
 ## Jitter Stops The Retry Storm
 
@@ -80,10 +101,13 @@ Take a downstream outage. It fails 1000 jobs at the same second. Each job is on 
 
 Jitter breaks the synchrony. The worker picks a random delay between zero and the exponential value. The 1000 jobs then spread their retries across the whole window. The recovering service sees a smooth ramp of load, not a wall.
 
-```sql
--- the worker picks a random point up to the exponential ceiling
-run_at = now() + (random() * least(:base * pow(2, attempts), :cap)) * interval '1 second';
+```ts
+// the worker picks a random point up to the exponential ceiling
+const ceilingSec = Math.min(baseSec * 2 ** attempts, capSec);
+const delayMs = Math.floor(Math.random() * ceilingSec * 1000);
 ```
+
+A test of the policy took 1000 delays for each attempt number. On attempt 5, the 1000 delays fell into 32 different seconds, from 0 to 31. On attempt 12, they fell into 879 different seconds, up to the one-hour cap. No group of jobs retried in the same second.
 
 :::note
 Jitter trades a little order for a lot of safety. Two jobs that failed together no longer retry in a set order. In exchange, no group of jobs retries as one spike. For a retry, the smooth load matters more than the order.
@@ -118,11 +142,12 @@ Retries add load, but the design bounds it at two points.
 
 ## Known Gaps And Non-Goals
 
-- **Not built yet.** The worker counts no attempts and applies no backoff today. A failed job stays `failed`.
+- **The `failed` state is legacy.** The worker no longer writes `failed`. A row from before this change can still have it.
 - **No failure classifier.** The design retries every failure. It does not yet tell a transient fault from a permanent one, so a `400` response still retries.
-- **The strategy is not per-queue yet.** The design stores one backoff strategy. A later change can set a strategy for each queue.
+- **The policy is not per-queue yet.** One `RETRY_BASE_SEC` and one `RETRY_CAP_SEC` apply to all jobs. A later change can set a policy for each queue or job type.
+- **No bulk replay.** An operator replays one `dead` job at a time with `POST /jobs/:id/retry`. See [Dead-letter queue](/notes/dead-letter-queue/).
 - **No retry budget across jobs.** The design bounds retries per job, not across the whole fleet. A fleet-wide retry cap is a later addition.
 
 ## Summary
 
-The retry engine runs a failed job again, but it does so with care. A retry is a reschedule: the job returns to `pending` with a future `run_at`, and the claim runs it when due. The backoff delay grows with each attempt, so a failing job backs off from seconds to minutes. Jitter spreads the retries of many jobs, so a downstream outage does not cause a retry storm. A job that uses its last attempt goes to the dead-letter queue for an operator to inspect. Read [Job Management](/tech-design/job-management/safe-state-changes/) for the manual retry that shares this path.
+The retry engine runs a failed job again, but it does so with care. A retry is a reschedule: the job returns to `pending` with a future `run_at`, and the claim runs it when due. The backoff delay grows with each attempt, so a failing job backs off from seconds to minutes. Jitter spreads the retries of many jobs, so a downstream outage does not cause a retry storm. A job that uses its last attempt goes to the dead-letter queue for an operator to inspect. A worker crash counts as an attempt too, so a job that crashes its worker also reaches the dead-letter queue. Read [Job Management](/tech-design/job-management/safe-state-changes/) for the manual retry that shares this path.

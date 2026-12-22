@@ -17,5 +17,7 @@ export function toJobResponse(job: Job) {
         timeout_sec: job.timeoutSec,
         idempotency_key: job.idempotencyKey,
         tenant_id: job.tenantId,
+        locked_by: job.lockedBy,
+        locked_at: job.lockedAt,
     };
 }
