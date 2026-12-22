@@ -48,6 +48,12 @@ One list, ordered by priority. The highest-priority item is first.
 
 ## Log
 
+### 2026-12-22 — Blog series on the built features
+
+- Added a `Blog` section with 14 posts, one for each built feature, in build order. It starts with the atomic claim and ends with the job API.
+- Each post uses real code from the repository and real results from test runs. A post says so when a claim has no test behind it.
+- The posts found no new bugs. They repeat the known gaps: no drain on shutdown, the time zone storage, and the missing coverage monitor.
+
 ### 2026-12-21 — API reference
 
 - Added an API Reference section: an overview, the job object, and one page for each of the 8 endpoints. Each sidebar entry shows its HTTP method as a coloured tag.

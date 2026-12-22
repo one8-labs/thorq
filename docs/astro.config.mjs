@@ -153,6 +153,11 @@ export default defineConfig({
                     // New notes appear here automatically — just add a file in notes/.
                     label: "Notes",
                     items: [{ autogenerate: { directory: "notes" } }],
+                },
+                {
+                    // New posts appear here automatically — add a numbered file in blog/.
+                    label: "Blog",
+                    items: [{ autogenerate: { directory: "blog" } }],
                 }
             ],
         }),
