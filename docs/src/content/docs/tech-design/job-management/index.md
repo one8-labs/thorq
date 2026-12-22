@@ -3,10 +3,6 @@ title: Job Management
 description: Create, retrieve, inspect, cancel, and retry a job, and the one race the design must win.
 ---
 
-:::caution
-This section is a design proposal. The system has the Create operation today. The Retrieve, Inspect, Cancel, and Retry operations are not built yet. This section is the plan for them.
-:::
-
 Job Management is the set of operations that act on one job. A user creates a job, reads it, cancels it, or retries it. This section describes each operation and the one problem that makes the design hard. For the worker that runs the jobs, read the [Tech Design overview](/tech-design/overview/).
 
 ## The One Hard Problem

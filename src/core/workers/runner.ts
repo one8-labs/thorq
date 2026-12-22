@@ -1,19 +1,23 @@
 import type { DataSource } from "typeorm";
-import { Job, JobStatus } from "../job/job.entity";
+import { Job } from "../job/job.entity";
+import { decideAfterFailure } from "../job/retryPolicy";
 import { logger } from "../../logger";
 import { HandlerRegistry } from "./registry";
 
-async function commitResult(
+type JobUpdate = Partial<Pick<Job, "status" | "attempts" | "runAt" | "lastError">>;
+
+// The update applies only while this worker still holds the lease.
+// Returns false when the reaper reclaimed the job first.
+async function commitIfStillOwned(
     dataSource: DataSource,
     job: Job,
     workerId: string,
-    status: JobStatus,
-    lastError: string | null,
-): Promise<void> {
+    update: JobUpdate,
+): Promise<boolean> {
     const result = await dataSource
         .createQueryBuilder()
         .update(Job)
-        .set({ status, lastError, lockedBy: null, lockedAt: null })
+        .set({ ...update, lockedBy: null, lockedAt: null })
         .where("id = :id", { id: job.id })
         .andWhere("lockedBy = :workerId", { workerId })
         .andWhere("status = :executing", { executing: "executing" })
@@ -24,6 +28,28 @@ async function commitResult(
             { jobId: job.id, jobType: job.jobType, workerId },
             "dropped job result, the lease was reclaimed by another worker",
         );
+        return false;
+    }
+
+    return true;
+}
+
+async function commitSuccess(dataSource: DataSource, job: Job, workerId: string): Promise<void> {
+    const committed = await commitIfStillOwned(dataSource, job, workerId, { status: "executed", lastError: null });
+    if (committed) logger.info({ jobId: job.id, jobType: job.jobType }, "job executed");
+}
+
+async function commitFailure(dataSource: DataSource, job: Job, workerId: string, lastError: string): Promise<void> {
+    const decision = decideAfterFailure(job, new Date());
+    const committed = await commitIfStillOwned(dataSource, job, workerId, { ...decision, lastError });
+    if (!committed) return;
+
+    const context = { jobId: job.id, jobType: job.jobType, attempts: decision.attempts, maxAttempts: job.maxAttempts };
+
+    if (decision.status === "dead") {
+        logger.error(context, "job used its last attempt, moved to the dead-letter queue");
+    } else {
+        logger.warn({ ...context, retryAt: decision.runAt }, "job failed, retry scheduled");
     }
 }
 
@@ -38,17 +64,18 @@ export async function runJob(
     if (!handler) {
         const message = `no handler registered for job type ${job.jobType}`;
         logger.error({ jobId: job.id, jobType: job.jobType }, message);
-        await commitResult(dataSource, job, workerId, "failed", message);
+        await commitFailure(dataSource, job, workerId, message);
         return;
     }
 
     try {
         await handler(job);
-        await commitResult(dataSource, job, workerId, "executed", null);
-        logger.info({ jobId: job.id, jobType: job.jobType }, "job executed");
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         logger.error({ jobId: job.id, jobType: job.jobType, err }, "job failed");
-        await commitResult(dataSource, job, workerId, "failed", message);
+        await commitFailure(dataSource, job, workerId, message);
+        return;
     }
+
+    await commitSuccess(dataSource, job, workerId);
 }

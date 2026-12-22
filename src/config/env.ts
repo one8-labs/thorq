@@ -13,6 +13,8 @@ const EnvSchema = z.object({
         .enum(["true", "false"])
         .default("false")
         .transform((value) => value === "true"),
+    RETRY_BASE_SEC: z.coerce.number().positive().default(1),
+    RETRY_CAP_SEC: z.coerce.number().positive().default(3600),
     WORKER_JOB_TYPES: z
         .string()
         .optional()
@@ -45,6 +47,8 @@ function loadConfig() {
         sqlitePath: env.SQLITE_PATH,
         rateLimitEnabled: env.RATE_LIMIT_ENABLED,
         workerJobTypes: env.WORKER_JOB_TYPES,
+        retryBaseSec: env.RETRY_BASE_SEC,
+        retryCapSec: env.RETRY_CAP_SEC,
     };
 }
 

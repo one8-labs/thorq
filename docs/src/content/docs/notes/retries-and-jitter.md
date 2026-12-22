@@ -41,6 +41,8 @@ run_at = now() + random(0, min(base * 2^attempts, cap))
 
 The claim then picks the job up again when its new `run_at` arrives. No separate retry path exists.
 
+Two environment variables set the numbers: `RETRY_BASE_SEC` is `base`, with a default of 1 second. `RETRY_CAP_SEC` is `cap`, with a default of 3600 seconds. After `max_attempts` runs, the job goes to the [dead-letter queue](/notes/dead-letter-queue/) instead.
+
 ## Why backoff alone is not enough
 
 A downstream outage fails many jobs at once, often in the same second. Plain exponential backoff gives every one of them the same delay for the same attempt number. So all of them retry at the same future second.

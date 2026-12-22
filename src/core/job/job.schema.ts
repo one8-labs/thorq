@@ -1,4 +1,8 @@
 import { z } from "zod";
+import { JOB_STATUSES } from "./job.entity";
+
+export const MAX_PAGE_SIZE = 100;
+const DEFAULT_PAGE_SIZE = 50;
 
 export const CreateJobBody = z.object({
     queue_id: z.number().int().positive(),
@@ -13,3 +17,16 @@ export const CreateJobBody = z.object({
 });
 
 export type CreateJobBody = z.infer<typeof CreateJobBody>;
+
+export const JobIdParams = z.object({
+    id: z.coerce.number().int().positive(),
+});
+
+export const ListJobsQuery = z.object({
+    status: z.enum(JOB_STATUSES).optional(),
+    queue_id: z.coerce.number().int().positive().optional(),
+    limit: z.coerce.number().int().positive().max(MAX_PAGE_SIZE).default(DEFAULT_PAGE_SIZE),
+    cursor: z.coerce.number().int().positive().optional(),
+});
+
+export type ListJobsQuery = z.infer<typeof ListJobsQuery>;

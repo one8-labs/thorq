@@ -101,7 +101,7 @@ Send a POST request to `/create-job` to add a job to a queue. Every job needs th
 A job can also take these fields. None of them are required.
 
 - `priority`: a number. A higher number runs first. The default value is `0`.
-- `max_attempts`: the most times ThorQ retries the job. The default value is `25`.
+- `max_attempts`: the most times ThorQ runs the job. After a failure, ThorQ runs the job again after a random delay that grows with each attempt. After the last attempt, the job goes to `dead`. The default value is `25`.
 - `timeout_sec`: the job timeout, in seconds. The default value is `300`.
 - `idempotency_key`: a unique string for this job. Use this field to stop duplicate jobs. See the note below.
 - `tenant_id`: a string that identifies the owner of the job.
@@ -175,28 +175,55 @@ curl -X POST http://localhost:3000/create-job \
 
 ## Step 6: Check A Job's Status
 
-The ThorQ API does not yet have an endpoint to read a job back. To check a job's status now, query the database directly.
+Send a `GET` request to `/jobs/:id`. Use the `id` from the `create-job` response.
 
-A job has one of these four status values:
+```bash
+curl http://localhost:3000/jobs/1
+```
 
-- `pending`: the job is in the queue. ThorQ has not started it.
+ThorQ sends back the full job. Read the `status` field. A job has one of these status values:
+
+- `pending`: the job is in the queue. ThorQ has not started it, or the job failed and waits for its next attempt. If `attempts` is more than `0`, read the `last_error` field for the last failure.
 - `executing`: a worker picked up the job and is running it now.
 - `executed`: the job ran, and it did not report an error.
-- `failed`: the job ran, and it reported an error. Read the `last_error` field for the reason.
+- `dead`: the job failed on all of its `max_attempts` attempts. ThorQ does not run it again. Read the `last_error` field for the reason.
+- `failed`: an old status. Only jobs from before automatic retries can have it.
+- `canceled`: you canceled the job before it ran. ThorQ does not run it.
 
-If `DB_DRIVER` is `postgres`, run this command:
+To read many jobs, send a `GET` request to `/jobs`. All query fields are optional:
+
+- `status`: show only jobs with this status, for example `dead`.
+- `queue_id`: show only jobs on this queue.
+- `limit`: the page size. The default value is `50`. The maximum value is `100`.
+- `cursor`: the `next_cursor` value from the last page.
 
 ```bash
-psql "$DATABASE_URL" -c "SELECT id, job_type, status, last_error FROM jobs WHERE id = 1;"
+curl "http://localhost:3000/jobs?status=dead&queue_id=1&limit=20"
 ```
 
-If `DB_DRIVER` is `sqlite`, run this command:
+ThorQ sends back `{ "jobs": [...], "next_cursor": 20 }`, newest job first. To get the next page, send the same request with `cursor=20`. When `next_cursor` is `null`, there are no more pages.
+
+## Step 7: Cancel Or Retry A Job (Optional)
+
+To cancel a job, send a `POST` request to `/jobs/:id/cancel`. You can cancel a job only while it is `pending`.
 
 ```bash
-sqlite3 ./data/thorq.sqlite "SELECT id, job_type, status, last_error FROM jobs WHERE id = 1;"
+curl -X POST http://localhost:3000/jobs/1/cancel
 ```
 
-## Step 7: Send Many Jobs At Once (Optional)
+To run a `dead` job again, send a `POST` request to `/jobs/:id/retry`. ThorQ sets `attempts` to `0` and runs the job now.
+
+```bash
+curl -X POST http://localhost:3000/jobs/1/retry
+```
+
+:::caution
+A retry runs the whole job again, from the start. A `dead` job can stop part of the way through its work. Make sure the job is safe to run again before you retry it.
+:::
+
+If the job is in the wrong state for the operation, ThorQ sends back `409`. The `error` field gives the job's current state.
+
+## Step 8: Send Many Jobs At Once (Optional)
 
 ThorQ comes with a script that sends many test jobs to the API. Use it to load-test your setup.
 
@@ -209,7 +236,8 @@ ThorQ comes with a script that sends many test jobs to the API. Use it to load-t
 | HTTP status | Meaning | What to do |
 |---|---|---|
 | `400` | The request body failed validation. | Read the `error` field. Fix the named field and send the request again. |
-| `404` | The route does not exist. | Check the URL path and the HTTP method. |
+| `404` | The route does not exist, or no job has the ID. | Check the URL path, the HTTP method, and the job ID. |
+| `409` | The job is in the wrong state for a cancel or a retry. | Read the `error` field for the job's current state. Do not send the request again. |
 | `429` | You sent too many requests. ThorQ returns this status only when `RATE_LIMIT_ENABLED` is `true`. | Wait, then send the request again. |
 | `500` | ThorQ failed to complete the request. | Read the `error` field. Check the server log for more detail. |
 
